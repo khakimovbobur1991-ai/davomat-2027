@@ -47,14 +47,16 @@ function rName(code) { const r = S.reasonMap[code]; return r ? (S.lang === "ru" 
 function rColor(code) { const r = S.reasonMap[code]; return r ? r.color : "#94a3b8"; }
 function isAdmin() { return S.profile && S.profile.role === "admin"; }
 function isMuhandis() { return S.profile && S.profile.role === "muhandis"; }
-const ROLE_LABEL = { admin: "Administrator", bolim_boshligi: "Bo'lim boshlig'i", bolinma_boshligi: "Bo'linma boshlig'i", smena_ustasi: "Smena ustasi", usta: "Usta", muhandis: "Muhandis", viewer: "Kuzatuvchi" };
+const ROLE_LABEL = { admin: "Administrator", bolim_boshligi: "Bo'lim boshlig'i", bolinma_boshligi: "Bo'linma boshlig'i", smena_ustasi: "Smena ustasi", usta: "Usta", muhandis: "Muhandis", tabelchi: "Tabelchi", viewer: "Kuzatuvchi" };
 const ROLES = Object.keys(ROLE_LABEL);
-const ROLE_CHIP = { admin: "bad", bolim_boshligi: "ok", bolinma_boshligi: "ok", smena_ustasi: "brand", usta: "brand", muhandis: "warn", viewer: "grey" };
+const ROLE_CHIP = { admin: "bad", bolim_boshligi: "ok", bolinma_boshligi: "ok", smena_ustasi: "brand", usta: "brand", muhandis: "warn", tabelchi: "ok", viewer: "grey" };
 const SHIFT_ROLES = ["muhandis", "smena_ustasi"];       // smena (A/B/D) biriktiriladi
 const ASSIGN_ROLES = ["bolinma_boshligi", "smena_ustasi"]; // uchastkalar biriktiriladi
 function myRole() { return S.profile ? S.profile.role : ""; }
-function isStaff() { return ["admin", "viewer", "bolim_boshligi"].includes(myRole()); }
-function isReadOnlyRole() { return ["viewer", "bolim_boshligi", "bolinma_boshligi"].includes(myRole()); }
+function isStaff() { return ["admin", "bolim_boshligi", "tabelchi"].includes(myRole()); }
+function isReadOnlyRole() { return ["viewer", "bolim_boshligi", "bolinma_boshligi", "tabelchi"].includes(myRole()); }
+const WORK_ROLES = ["admin", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi", "usta", "muhandis"];
+function defaultView() { const r = myRole(); return r === "viewer" ? "ready" : r === "tabelchi" ? "tabel" : ["admin", "bolim_boshligi", "bolinma_boshligi"].includes(r) ? "dash" : "mark"; }
 function isAssigned() { return ASSIGN_ROLES.includes(myRole()); }
 function canApprove() { return ["admin", "smena_ustasi"].includes(myRole()); }
 function canLeaves() { return ["admin", "usta", "muhandis"].includes(myRole()); }
@@ -133,19 +135,20 @@ const ICONS = {
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
 };
-function icon(k) { return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>`; }
+function icon(k) { return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS[{ ready: "mark" }[k]] || ""}</svg>`; }
 const LOGO = `<div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`;
 
 // ---------------------------------------------------------------- navigatsiya
 function navItems() {
   const r = S.profile ? S.profile.role : "";
   const all = [
-    ["dash", "📊", "Bosh sahifa", ["admin", "viewer", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
-    ["mark", "✅", "Davomat", ROLES],
-    ["employees", "👥", "Xodimlar", ROLES],
-    ["tabel", "📅", "Oylik tabel", ROLES],
-    ["leaves", "🏖️", "Ta'tillar", ROLES],
-    ["calendar", "🔄", "Smena grafigi", ["admin", "viewer", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
+    ["dash", "📊", "Bosh sahifa", ["admin", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
+    ["ready", "✅", "Tasdiqlangan davomat", ["viewer"]],
+    ["mark", "✅", "Davomat", WORK_ROLES],
+    ["employees", "👥", "Xodimlar", WORK_ROLES],
+    ["tabel", "📅", "Oylik tabel", [...WORK_ROLES, "tabelchi"]],
+    ["leaves", "🏖️", "Ta'tillar", WORK_ROLES],
+    ["calendar", "🔄", "Smena grafigi", ["admin", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
     ["structure", "🏭", "Tuzilma", ["admin"]],
     ["users", "🔑", "Foydalanuvchilar", ["admin"]],
     ["audit", "📜", "Jurnal", ["admin"]],
@@ -210,6 +213,7 @@ function renderView() {
   switch (S.view) {
     case "dash": return renderDash();
     case "mark": return renderMark();
+    case "ready": return renderReady();
     case "employees": return renderEmployees();
     case "tabel": return renderTabel();
     case "leaves": return renderLeaves();
@@ -225,6 +229,7 @@ function loadView() {
   switch (S.view) {
     case "dash": return loadDash();
     case "mark": return loadDay();
+    case "ready": return loadReady();
     case "tabel": return loadTabel();
     case "leaves": return loadLeaves();
     case "calendar": return loadCalendar();
@@ -276,7 +281,7 @@ async function afterLogin() {
     if (!S.profile.active) { toast(t("Hisobingiz o'chirilgan")); await sb.auth.signOut(); return; }
     await loadBase();
     const saved = lsGet("dv_view");
-    S.view = navItems().some(n => n[0] === saved) ? saved : (isStaff() || myRole() === "bolinma_boshligi" ? "dash" : "mark");
+    S.view = navItems().some(n => n[0] === saved) ? saved : defaultView();
     S.ready = true; render(); loadView(); flushQueue();
   } catch (e) {
     S.ready = true; S.profile = null; render();
@@ -452,6 +457,54 @@ function renderMark() {
     <button class="btn primary" onclick="A.saveDay(false)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash")}</button>
     ${!(rep && rep.status === "approved") ? `<button class="btn ok" onclick="A.saveDay(true)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash va topshirish")}</button>` : ""}
   </div>` : ""}`;
+}
+// =====================================================================
+//  KUZATUVCHI: tasdiqlangan davomat (sana va smena bo'yicha)
+// =====================================================================
+async function loadReady() {
+  S.rd = S.rd || { date: today(), shift: "", time: "" };
+  S.rd.data = null; rerenderView();
+  try {
+    const [reps, att] = await Promise.all([
+      q(sb.from("day_reports").select("*").eq("date", S.rd.date).eq("status", "approved")),
+      fetchAll(() => sb.from("attendance").select("*").eq("date", S.rd.date))
+    ]);
+    S.rd.data = { reps, att };
+  } catch (e) { S.rd.data = { error: errMsg(e) }; }
+  rerenderView();
+}
+function readyFilter(k, v) { S.rd[k] = v; if (k === "date") loadReady(); else rerenderView(); }
+function renderReady() {
+  const R = S.rd || { date: today(), shift: "", time: "" };
+  const head = `<div class="page-head"><div><h1>${t("Tasdiqlangan davomat")}</h1><div class="sub">${t("Faqat tasdiqlangan kunlar ko'rsatiladi")}</div></div>
+    <div class="row"><input type="date" class="input" style="width:auto" value="${R.date}" max="${today()}" onchange="A.readyFilter('date',this.value)">
+    <select class="input" style="width:auto" onchange="A.readyFilter('shift',this.value)"><option value="">${t("Barcha smenalar")}</option>${["A", "B", "D", "C"].map(x => `<option value="${x}"${R.shift === x ? " selected" : ""}>${x} ${t("smena")}</option>`).join("")}</select>
+    <select class="input" style="width:auto" onchange="A.readyFilter('time',this.value)"><option value="">${t("Kunduzgi va tungi")}</option><option value="kunduzgi"${R.time === "kunduzgi" ? " selected" : ""}>${t("Kunduzgi")}</option><option value="tungi"${R.time === "tungi" ? " selected" : ""}>${t("Tungi")}</option></select></div></div>`;
+  const D = R.data;
+  if (!D) return head + `<div class="spinner"></div>`;
+  if (D.error) return head + `<div class="card empty">${esc(D.error)}</div>`;
+  const attBy = {}; D.att.forEach(a => attBy[a.employee_id] = a);
+  const groups = D.reps.map(r => {
+    const sec = secById(r.section_id);
+    const emps = S.employees.filter(e => e.section_id === r.section_id && (!R.shift || (e.shift === "K" ? "C" : e.shift) === R.shift))
+      .map(e => [e, attBy[e.id]]).filter(([e, a]) => a && (!R.time || a.shift_time === R.time));
+    return { sec, r, emps };
+  }).filter(g => g.sec && g.emps.length).sort((a, b) => secLabel(a.sec).localeCompare(secLabel(b.sec)));
+  if (!groups.length) return head + `<div class="card empty">${t("Bu sana va smena bo'yicha tasdiqlangan davomat yo'q.")}</div>`;
+  let P = 0, L = 0, Ab = 0, N = 0;
+  groups.forEach(g => g.emps.forEach(([e, a]) => { const rs = S.reasonMap[a.status]; N++; if (rs && rs.is_absence) Ab++; else { P++; if (rs && rs.is_late) L++; } }));
+  return head + `<div class="kpis">
+      <div class="kpi"><div class="v">${N}</div><div class="l">${t("Jami xodimlar")}</div></div>
+      <div class="kpi ok"><div class="v">${P}</div><div class="l">${t("Keldi")}</div></div>
+      <div class="kpi warn"><div class="v">${L}</div><div class="l">${t("Kechikdi")}</div></div>
+      <div class="kpi bad"><div class="v">${Ab}</div><div class="l">${t("Kelmadi")}</div></div>
+      <div class="kpi brand"><div class="v">${pct(P, N)}%</div><div class="l">${t("Davomat")}</div></div>
+    </div>
+    ${groups.map(g => `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">${esc(secLabel(g.sec))}</h3><span class="chip ok">🔒 ${t("Tasdiqlangan")}</span></div>
+      <div class="table-wrap" style="box-shadow:none"><table><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Smena")}</th><th>${t("Holat")}</th></tr></thead><tbody>
+      ${g.emps.map(([e, a]) => `<tr><td style="white-space:normal">${esc(e.full_name)}<div class="muted small">${esc(e.tabel)}</div></td><td title="${t(a.shift_time === "tungi" ? "Tungi" : "Kunduzgi")}">${esc(e.shift)} ${a.shift_time === "tungi" ? MOON : SUN}</td>
+        <td style="white-space:normal"><span class="chip" style="white-space:normal;background:${rColor(a.status)}22;color:${rColor(a.status)}">${esc(rName(a.status))}${a.late_hours ? " · " + a.late_hours + " " + t("soat") : ""}</span></td></tr>`).join("")}
+      </tbody></table></div></div>`).join("")}`;
 }
 function setDate(v) { if (!v) return; if (!confirmLeave()) return; S.date = v; loadDay(); }
 function setSection(v) { if (!confirmLeave()) return; S.sectionId = Number(v); S.showAll = false; loadDay(); }
@@ -1052,7 +1105,9 @@ async function deleteRow(table, id) {
 //  FOYDALANUVCHILAR
 // =====================================================================
 function userScope(p) {
-  if (p.role === "admin" || p.role === "viewer" || p.role === "bolim_boshligi") return t("Hamma bo'limlar");
+  if (p.role === "admin" || p.role === "bolim_boshligi") return t("Hamma bo'limlar");
+  if (p.role === "tabelchi") return t("Hamma bo'limlar (tabel)");
+  if (p.role === "viewer") return t("Tasdiqlangan davomat");
   if (p.role === "muhandis") return t("Ofis xodimlari, Tarozibonlar (navbatchilik)");
   const ids = ASSIGN_ROLES.includes(p.role) ? (S.profSecs || []).filter(x => x.profile_id === p.id).map(x => x.section_id) : S.sections.filter(s => s.usta_id === p.id).map(s => s.id);
   return ids.map(id => esc(secLabel(secById(id)))).join(", ") || "—";
@@ -1074,7 +1129,8 @@ const ROLE_HELP = {
   smena_ustasi: "biriktirilgan smena va uchastkalarda belgilaydi, topshiradi va tasdiqlaydi",
   usta: "o'z uchastkasini belgilaydi va topshiradi",
   muhandis: "navbatchilikda o'zi bilan bir vaqtda ishlayotgan ofis xodimlari va tarozibonlarni belgilaydi",
-  viewer: "hammasini faqat ko'radi"
+  tabelchi: "hamma bo'limlarning oylik tabelini ko'radi va Excelga oladi",
+  viewer: "faqat tasdiqlangan davomatni sana va smena bo'yicha ko'radi"
 };
 // Rol tanlanganda smena va uchastkalar maydonlarini ko'rsatish
 function roleFields(pre) {
@@ -1371,7 +1427,7 @@ async function runImport() {
 // =====================================================================
 window.A = {
   go, setLang, login, logout, openMenu, closeModal, flushQueue,
-  roleFields, pickShiftSecs, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
+  roleFields, pickShiftSecs, readyFilter, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,
