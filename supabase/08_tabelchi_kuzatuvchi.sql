@@ -43,3 +43,6 @@ create policy att_select_viewer on public.attendance for select to authenticated
 commit;
 
 select role, count(*) from public.profiles group by role order by role;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('08') on conflict do nothing; end if; end $$;

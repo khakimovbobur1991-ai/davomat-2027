@@ -59,3 +59,6 @@ returns table (grafik text, shift text, days int) language sql stable security d
 $$;
 revoke execute on function public.calendar_month_status(date) from anon, public;
 grant execute on function public.calendar_month_status(date) to authenticated;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('05') on conflict do nothing; end if; end $$;

@@ -6,8 +6,8 @@ Xodimlar davomatini hisobga olish tizimi. Telefon va kompyuterda ishlaydi, telef
 
 | | |
 |---|---|
-| **Rollar** | Admin (hammasi), Usta (faqat o'z uchastkasi), Kuzatuvchi (ko'rish va hisobot) |
-| **Davomat** | Usta o'z xodimlarini belgilaydi: keldi, kechikdi (soati bilan) yoki 14 xil sabab. "Qolganlar keldi" tugmasi bor |
+| **Rollar** | Admin, Bo'lim boshlig'i, Bo'linma boshlig'i, Smena ustasi, Usta, Muhandis, Tabelchi, Kuzatuvchi |
+| **Davomat** | Usta o'z xodimlarini belgilaydi: keldi, kechikdi (soati bilan) yoki 14 xil sabab. faqat kelmaganlarni belgilab, qolganlarini bitta tugma bilan "Keldi" qilib topshirish mumkin |
 | **Topshirish va tasdiqlash** | Usta kunni topshiradi, admin tasdiqlaydi. Tasdiqlangan kunni usta o'zgartira olmaydi |
 | **Bosh sahifa** | Bugungi holat, bo'limlar, sabablar, 30 kunlik trend, topshirmagan uchastkalar |
 | **Ogohlantirish** | Ketma-ket N kun sababsiz kelmaganlar |
@@ -15,7 +15,8 @@ Xodimlar davomatini hisobga olish tizimi. Telefon va kompyuterda ishlaydi, telef
 | **Xodim kartochkasi** | Ma'lumotlar, oylik kalendar, yillik statistika, ta'tillar |
 | **Ta'til va kasallik** | Oldindan kiritiladi va ustaning ro'yxatida avtomatik belgilanadi |
 | **Smena grafigi** | A/B/D smenalar uchun kalendar, naqsh bilan to'ldirish (masalan, `KKTTDD`) |
-| **Telegram** | Har kuni hisobot va topshirmaganlarga eslatma |
+| **Telegram** | Guruh va shaxsiy hisobotlar, eslatmalar, topshirish/tasdiqlash va erta ketish xabarlari, Mini App |
+| **Erta ketish** | Ruxsat bilan erta ketganlar, ishlanmagan soat tabelga tushadi |
 | **Jurnal** | Har bir o'zgarish: kim, qachon, nima |
 | **Oflayn ishlash** | Internet yo'q bo'lsa, belgilashlar telefonda saqlanadi va keyin yuboriladi |
 
@@ -39,6 +40,9 @@ Fayllarni tartib bilan ishga tushiring:
 9. `supabase/09_taqdirlash_uniforma.sql`: xodimlarni taqdirlash va uniforma berilishi.
 10. `supabase/10_telegram_bildirishnomalar.sql`: shaxsiy Telegram bildirishnomalari, yuborish jurnali.
 11. `supabase/11_erta_ketish.sql`: ruxsat bilan ishdan erta ketganlar, smena ustasiga Telegram xabari.
+12. `supabase/12_tizim_yangilanishi.sql`: qaysi SQL fayllar bajarilganini yozib borish, erta ketishdagi ishlanmagan soat, «Parolni unutdim», zaxira nusxa sanasi.
+
+Admin ilovaga kirganda bajarilmagan SQL fayl bo'lsa, ekranning yuqorisida ogohlantirish chiqadi.
 
 ### 2. Birinchi admin
 **Authentication → Users → Add user → Create new user** ga o'ting:
@@ -66,9 +70,21 @@ Repozitoriyda **Settings → Pages → Deploy from a branch → main / (root)** 
 4. **Tuzilma**: ustalarni uchastkalarga biriktiring.
 5. **Sozlamalar → Telegram**: bot tokenini va chatni kiriting.
 
+## Zaxira nusxa
+**Sozlamalar → Zaxira nusxa olish** barcha ma'lumotlarni bitta JSON faylga yuklab beradi. Oyiga kamida bir marta oling.
+30 kundan oshsa, admin ekranida eslatma chiqadi.
+
+## Avtomatik tekshiruv
+Har push'dan keyin GitHub **Actions** bo'limida «Tekshiruv» ishlaydi:
+- `tests/check_js.js`: ilova fayllari sintaksisi, tugmalar va tarjimalar;
+- `tests/run_sql_tests.sh`: SQL fayllar toza bazada 01→12 tartibda ishlashi va huquqlar (RLS) testi (`tests/rls_test.sql`).
+
+Qizil ✗ chiqsa, o'zgarishda xato bor — saytga ta'sir qilmaydi, lekin tuzatish kerak.
+
 ## Fayllar
 ```
-index.html, styles.css, app.js, i18n.js, config.js   — ilova
+index.html, styles.css, i18n.js, config.js          — ilova
+js/core.js … js/main.js                              — ilova kodi (index.html'dagi tartibda yuklanadi)
 sw.js, manifest.webmanifest, icon.svg                 — oflayn ishlash / o'rnatish
 supabase/01_schema.sql                                — baza
 supabase/02_telegram.sql                              — Telegram
@@ -80,5 +96,8 @@ supabase/08_tabelchi_kuzatuvchi.sql                   — tabelchi, kuzatuvchi
 supabase/09_taqdirlash_uniforma.sql                   — taqdirlash, uniforma
 supabase/10_telegram_bildirishnomalar.sql             — Telegram bildirishnomalari
 supabase/11_erta_ketish.sql                           — Erta ketish yozuvlari
+supabase/12_tizim_yangilanishi.sql                    — migratsiyalar jurnali, parol so'rovlari va h.k.
+tests/                                                — avtomatik testlar
+.github/workflows/tekshiruv.yml                       — GitHub Actions
 supabase/functions/admin-users/index.ts               — foydalanuvchilarni boshqarish
 ```

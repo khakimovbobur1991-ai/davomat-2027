@@ -55,3 +55,6 @@ commit;
 
 select 'employee_awards' as jadval, count(*) from public.employee_awards
 union all select 'employee_uniforms', count(*) from public.employee_uniforms;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('09') on conflict do nothing; end if; end $$;

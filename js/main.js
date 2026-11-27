@@ -1,0 +1,32 @@
+/* DAVOMAT 2027 — Ishga tushirish (oxirgi yuklanadi).
+   Fayllar index.html'da tartib bilan yuklanadi: core → kirish → davomat → bosh → xodimlar → tabel → tatil_grafik → tuzilma → sozlamalar → main. */
+"use strict";
+// =====================================================================
+//  ISHGA TUSHIRISH
+// =====================================================================
+window.A = {
+  go, setLang, login, logout, openMenu, closeModal, flushQueue,
+  tgPanel, tgLink, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, restPresentSubmit, earlyForm, saveEarly, deleteEarly, earlyCalc, forgotPass, pwDone, backupNow, pick, setStatus, clearStatus, saveDay, approve,
+  loadDash, dashDate, openSectionDay,
+  empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
+  tabelMonth, tabelSetMonth, tabelFilter, exportTabel,
+  editLeave, saveLeave, deleteLeave,
+  calMonth, calCycle, patternForm, applyPattern, buildNextMonth,
+  editDept, saveDept, editSection, saveSection, deleteRow,
+  newUser, createUser, editUser, saveUser, resetPass, deleteUser,
+  loadAudit, saveSettings, saveToken, findChat, saveTelegram, testReport, updReason, newReason
+};
+document.documentElement.lang = S.lang;
+window.addEventListener("beforeunload", e => { if (S.view === "mark" && S.day.dirty) { e.preventDefault(); e.returnValue = ""; } });
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
+
+let _lastUid, _authInit = false;
+tgInit();
+sb.auth.onAuthStateChange((event, session) => {
+  S.session = session;
+  const uid = session ? session.user.id : null;
+  if (_authInit && uid === _lastUid) return;   // token yangilanishi va h.k. — qayta yuklash shart emas
+  _authInit = true; _lastUid = uid;
+  if (!session) { S.profile = null; S.ready = true; render(); return; }
+  setTimeout(afterLogin, 0);   // supabase-js tavsiyasi: callback ichida kutmaslik
+});

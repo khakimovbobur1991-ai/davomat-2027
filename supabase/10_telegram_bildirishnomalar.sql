@@ -433,3 +433,6 @@ grant execute on function public.telegram_status(int), public.link_telegram(text
 select public.reschedule_telegram() as jadval;
 
 commit;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('10') on conflict do nothing; end if; end $$;

@@ -61,24 +61,29 @@ end $$;
 --   Avval xodim smenasi (A/B/D) bilan bir xil smena ustasi; bunday bo'lmasa — uchastkaning barcha smena ustalari.
 create or replace function public.early_leave_notify() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare e record; v_txt text; v_who text; r record; v_cnt int := 0; v_act text;
+declare e record; v_txt text; v_who text; r record; v_act text; v_h numeric;
 begin
   if public._tg_token() is null then return new; end if;
+  -- hours ustuni 12-faylda qo'shiladi; to_jsonb orqali o'qiymiz, shunda funksiya ikkala holatda ham ishlaydi
+  v_h := nullif(to_jsonb(new) ->> 'hours', '')::numeric;
   if tg_op = 'UPDATE' and old.left_at = new.left_at and old.reason = new.reason
-     and old.note is not distinct from new.note then return new; end if;
+     and old.note is not distinct from new.note
+     and (to_jsonb(old) ->> 'hours') is not distinct from (to_jsonb(new) ->> 'hours') then return new; end if;
   select em.*, public._sec_name(em.section_id) as sec into e from public.employees em where em.id = new.employee_id;
   v_who := (select public._h(coalesce(nullif(full_name, ''), username)) from public.profiles where id = auth.uid());
   v_act := case when tg_op = 'UPDATE' then ' (tuzatildi)' else '' end;
   v_txt := '🚪 <b>Ishdan erta ketish</b>' || v_act || E'\n'
         || '<b>' || public._h(e.full_name) || '</b> (' || public._h(coalesce(e.tabel, '')) || ', ' || public._h(coalesce(e.shift, '')) || E' smena)\n'
         || 'Uchastka: ' || coalesce(e.sec, '') || E'\n'
-        || 'Sana: ' || to_char(new.date, 'DD.MM.YYYY') || ', ketdi: <b>' || to_char(new.left_at, 'HH24:MI') || E'</b>\n'
+        || 'Sana: ' || to_char(new.date, 'DD.MM.YYYY') || ', ketdi: <b>' || to_char(new.left_at, 'HH24:MI') || '</b>'
+        || coalesce(' (' || to_char(v_h, 'FM990.0') || ' soat ishlanmadi)', '') || E'\n'
         || 'Sabab: ' || public._h(new.reason)
-        || coalesce(E'\nIzoh: ' || public._h(nullif(new.note, '')), '')
+        || case when nullif(trim(coalesce(new.note, '')), '') is not null then E'\nIzoh: ' || public._h(new.note) else '' end
         || coalesce(E'\nKiritdi: ' || v_who, '');
+  -- Avval xodim smenasi (A/B/D) bilan bir xil smena ustasi; bunday bo'lmasa — uchastkaning barcha smena ustalari
   for r in
     with cand as (
-      select p.id, p.tg_chat_id, p.shift from public.profiles p
+      select p.id, p.tg_chat_id, p.shift, p.tg_notify from public.profiles p
       join public.profile_sections ps on ps.profile_id = p.id
       where ps.section_id = e.section_id and p.role = 'smena_ustasi' and p.active
     ), pick as (
@@ -87,11 +92,9 @@ begin
       select * from cand where not exists (select 1 from cand where shift = e.shift)
     )
     select distinct id, tg_chat_id from pick
-    where tg_chat_id is not null and id is distinct from auth.uid()
-      and coalesce((select tg_notify from public.profiles where id = pick.id), true)
+    where tg_chat_id is not null and coalesce(tg_notify, true) and id is distinct from auth.uid()
   loop
     perform public._tg_send_to(r.tg_chat_id::text, v_txt, 'erta_ketish', r.id);
-    v_cnt := v_cnt + 1;
   end loop;
   return new;
 exception when others then
@@ -102,3 +105,6 @@ create trigger early_leave_notify_trg after insert or update on public.early_lea
   for each row execute function public.early_leave_notify();
 
 notify pgrst, 'reload schema';
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('11') on conflict do nothing; end if; end $$;

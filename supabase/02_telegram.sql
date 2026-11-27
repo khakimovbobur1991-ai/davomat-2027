@@ -197,3 +197,6 @@ grant execute on function public.set_telegram_token(text), public.telegram_token
   public.send_daily_report(date), public.send_reminder(), public.reschedule_telegram() to authenticated;
 
 select public.reschedule_telegram();
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('02') on conflict do nothing; end if; end $$;

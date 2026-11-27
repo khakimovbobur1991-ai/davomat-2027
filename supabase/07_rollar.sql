@@ -115,3 +115,6 @@ create policy lv_write on public.leaves for all to authenticated
 commit;
 
 select role, count(*) from public.profiles group by role order by role;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('07') on conflict do nothing; end if; end $$;

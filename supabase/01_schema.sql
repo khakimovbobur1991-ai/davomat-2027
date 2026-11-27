@@ -518,3 +518,6 @@ grant execute on function
   public.absence_streaks(int, text[]), public.submit_day(bigint, date),
   public.approve_day(bigint, date, boolean), public.fill_shift_pattern(text, date, text, date, date)
   to authenticated;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('01') on conflict do nothing; end if; end $$;

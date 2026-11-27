@@ -118,3 +118,6 @@ select d.name as bolim, s.name as uchastka,
        (select count(*) from public.employees e where e.section_id = s.id and e.active) as xodimlar
 from public.sections s join public.departments d on d.id = s.department_id
 where s.active order by d.sort, d.name, s.name;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('04') on conflict do nothing; end if; end $$;

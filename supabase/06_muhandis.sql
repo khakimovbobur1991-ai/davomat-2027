@@ -88,3 +88,6 @@ create policy sec_select_muh on public.sections for select to authenticated
 commit;
 
 select name as bolim, muhandis_belgilaydi from public.departments order by sort, name;
+
+-- Migratsiya belgisi (12-fayldagi jurnal mavjud bo'lsa)
+do $$ begin if to_regclass('public.schema_migrations') is not null then insert into public.schema_migrations(version) values ('06') on conflict do nothing; end if; end $$;
