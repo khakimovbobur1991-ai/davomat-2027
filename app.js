@@ -553,19 +553,22 @@ function renderMark() {
     <div class="kpi"><div class="v">${vac}</div><div class="l">${t("Vakant")}</div></div>
     ${boardBar(pres - late, late, abs, unmarked)}
   </div>
+  ${!ro && unmarked && !(rep && rep.status === "approved") ? `<div class="banner info quick-hint">⚡ ${t("Faqat kelmagan va kechikkanlarni bosib belgilang. Qolganlarni pastdagi tugma bir bosishda «Keldi» qiladi.")}</div>` : ""}
   <div class="card">
     <div class="card-head">
       <h2>${t("Xodimlar")} ${unmarked ? `<span class="chip warn">${unmarked} ${t("belgilanmagan")}</span>` : ""}</h2>
       <div class="row">
         ${hidden ? `<button class="btn sm" onclick="A.toggleAll()">${t("Dam olayotganlarni ko'rsatish")} (${hidden})</button>` : S.showAll ? `<button class="btn sm" onclick="A.toggleAll()">${t("Faqat bugun ishdagilar")}</button>` : ""}
-        ${!ro && unmarked ? `<button class="btn sm" onclick="A.allPresent()">✓ ${t("Qolganlar keldi")}</button>` : ""}
+        ${!ro && unmarked ? `<button class="btn sm" onclick="A.allPresent()">✓ ${t("Qolganlar keldi")} (${unmarked})</button>` : ""}
       </div>
     </div>
     ${list}
   </div>
   ${!ro ? `<div class="sticky-actions">
     <button class="btn primary" onclick="A.saveDay(false)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash")}</button>
-    ${!(rep && rep.status === "approved") ? `<button class="btn ok" onclick="A.saveDay(true)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash va topshirish")}</button>` : ""}
+    ${rep && rep.status === "approved" ? "" : unmarked
+      ? `<button class="btn ok wide" onclick="A.restPresentSubmit()" ${S.day.loading ? "disabled" : ""}>✓ ${t("Qolgan")} ${unmarked} ${t("kishi keldi va topshirish")}</button>`
+      : `<button class="btn ok" onclick="A.saveDay(true)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash va topshirish")}</button>`}
   </div>` : ""}`;
 }
 // =====================================================================
@@ -621,10 +624,22 @@ async function setSection(v) { if (!(await confirmLeave())) return; S.sectionId 
 function setShiftTime(v) { S.shiftTime = v; S.day.dirty = true; rerenderView(); }
 function toggleAll() { S.showAll = !S.showAll; rerenderView(); }
 async function confirmLeave() { return !S.day.dirty || ask(t("Saqlanmagan o'zgarishlar bor. Davom etasizmi?")); }
-function allPresent() {
+function markRestPresent() {
   const all = dayEmployees().filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
-  all.forEach(e => { if (!S.day.rows[e.id]) S.day.rows[e.id] = { status: "K", late_hours: null, note: "" }; });
-  S.day.dirty = true; rerenderView();
+  let n = 0;
+  all.forEach(e => { if (!S.day.rows[e.id]) { S.day.rows[e.id] = { status: "K", late_hours: null, note: "" }; n++; } });
+  if (n) S.day.dirty = true;
+  return n;
+}
+function allPresent() { markRestPresent(); haptic("success"); rerenderView(); }
+// Bir bosishda: belgilanmaganlar «Keldi» bo'ladi va kun topshiriladi
+async function restPresentSubmit() {
+  const all = dayEmployees().filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
+  const n = all.filter(e => !S.day.rows[e.id]).length;
+  const absent = all.filter(e => S.day.rows[e.id]).length;
+  if (!(await ask(`${n} ${t("xodim «Keldi» deb belgilanadi")}${absent ? `, ${absent} ${t("xodim belgingiz bilan qoladi")}` : ""}. ${t("Kun topshirilsinmi?")}`))) return;
+  markRestPresent(); haptic("success");
+  await saveDay(true);
 }
 function pick(empId) {
   const e = empById(empId); const r = S.day.rows[empId] || {};
@@ -668,7 +683,11 @@ async function saveDay(submit) {
   if (submit) {
     const visible = emps.filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
     const missing = visible.filter(e => !S.day.rows[e.id]).length;
-    if (missing && !(await ask(`${missing} ${t("xodim belgilanmagan. Baribir topshirasizmi?")}`))) return;
+    if (missing) {
+      if (!(await ask(`${missing} ${t("xodim belgilanmagan. Ularni «Keldi» deb topshiraymi?")}`))) return;
+      markRestPresent();
+      return saveDay(true);
+    }
   }
   if (!rows.length && !submit) { toast(t("Hech kim belgilanmagan")); return; }
   try {
@@ -1650,7 +1669,7 @@ async function runImport() {
 // =====================================================================
 window.A = {
   go, setLang, login, logout, openMenu, closeModal, flushQueue,
-  tgPanel, tgLink, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
+  tgPanel, tgLink, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, restPresentSubmit, pick, setStatus, clearStatus, saveDay, approve,
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,
