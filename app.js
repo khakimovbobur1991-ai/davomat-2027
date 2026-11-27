@@ -46,6 +46,8 @@ function pctColor(p) { return p >= 90 ? "var(--ok)" : p >= 75 ? "var(--warn)" : 
 function rName(code) { const r = S.reasonMap[code]; return r ? (S.lang === "ru" ? r.name_ru : r.name_uz) : code; }
 function rColor(code) { const r = S.reasonMap[code]; return r ? r.color : "#94a3b8"; }
 function isAdmin() { return S.profile && S.profile.role === "admin"; }
+function isMuhandis() { return S.profile && S.profile.role === "muhandis"; }
+const ROLE_LABEL = { admin: "Administrator", usta: "Usta", muhandis: "Muhandis", viewer: "Kuzatuvchi" };
 function isStaff() { return S.profile && (S.profile.role === "admin" || S.profile.role === "viewer"); }
 function secById(id) { return S.sections.find(s => s.id === Number(id)); }
 function depById(id) { return S.departments.find(d => d.id === Number(id)); }
@@ -130,10 +132,10 @@ function navItems() {
   const r = S.profile ? S.profile.role : "";
   const all = [
     ["dash", "📊", "Bosh sahifa", ["admin", "viewer"]],
-    ["mark", "✅", "Davomat", ["admin", "usta", "viewer"]],
-    ["employees", "👥", "Xodimlar", ["admin", "usta", "viewer"]],
-    ["tabel", "📅", "Oylik tabel", ["admin", "usta", "viewer"]],
-    ["leaves", "🏖️", "Ta'tillar", ["admin", "usta", "viewer"]],
+    ["mark", "✅", "Davomat", ["admin", "usta", "muhandis", "viewer"]],
+    ["employees", "👥", "Xodimlar", ["admin", "usta", "muhandis", "viewer"]],
+    ["tabel", "📅", "Oylik tabel", ["admin", "usta", "muhandis", "viewer"]],
+    ["leaves", "🏖️", "Ta'tillar", ["admin", "usta", "muhandis", "viewer"]],
     ["calendar", "🔄", "Smena grafigi", ["admin", "viewer"]],
     ["structure", "🏭", "Tuzilma", ["admin"]],
     ["users", "🔑", "Foydalanuvchilar", ["admin"]],
@@ -154,7 +156,7 @@ function render() {
   if (!S.ready) { root.innerHTML = `<div class="spinner"></div>`; return; }
   if (!S.session || !S.profile) { root.innerHTML = renderLogin(); return; }
   const items = navItems();
-  const roleName = { admin: t("Administrator"), usta: t("Usta"), viewer: t("Kuzatuvchi") }[S.profile.role];
+  const roleName = t(ROLE_LABEL[S.profile.role] || "Usta") + (isMuhandis() && S.profile.shift ? " · " + S.profile.shift + " " + t("smena") : "");
   const qn = queue().length;
   const mobileItems = items.slice(0, 4);
   root.innerHTML = `
@@ -278,26 +280,45 @@ async function loadBase() {
     q(sb.from("departments").select("*").order("sort").order("name")),
     q(sb.from("sections").select("*").order("name")),
     fetchAll(() => sb.from("employees").select("*").order("full_name")),
-    q(sb.from("profiles").select("id,username,full_name,role,active,phone").order("full_name"))
+    q(sb.from("profiles").select("*").order("full_name"))
   ]);
   S.reasons = reasons; S.reasonMap = Object.fromEntries(reasons.map(r => [r.code, r]));
   S.departments = deps; S.sections = secs; S.employees = emps; S.profiles = profs;
   const mySecs = visibleSections();
   if (!S.sectionId || !mySecs.some(s => s.id === S.sectionId)) S.sectionId = mySecs.length ? mySecs[0].id : null;
 }
+function muhandisDept(id) { const d = S.departments.find(x => x.id === id); return !!(d && d.muhandis_belgilaydi); }
 function visibleSections() {
-  return S.sections.filter(s => s.active && (isStaff() || s.usta_id === S.profile.id))
+  return S.sections.filter(s => s.active && (isStaff() || (isMuhandis() ? muhandisDept(s.department_id) : s.usta_id === S.profile.id)))
     .sort((a, b) => secLabel(a).localeCompare(secLabel(b)));
 }
 
 // =====================================================================
 //  DAVOMAT BELGILASH
 // =====================================================================
+// Muhandis: xodim shu kuni qaysi vaqtda ishlaydi (kunduzgi / tungi / dam)
+function empDuty(e) {
+  const g = secGrafik(e.section_id);
+  if (e.shift === "C" || e.shift === "K" || g === "1") return "kunduzgi";
+  return (S.day.calAll || {})[g + "|" + e.shift];
+}
+function onDuty(e) { return !!S.day.myDuty && S.day.myDuty !== "dam" && empDuty(e) === S.day.myDuty; }
 function dayEmployees() {
-  return S.employees.filter(e => e.active && e.section_id === S.sectionId)
+  return S.employees.filter(e => e.active && e.section_id === S.sectionId && (!isMuhandis() || onDuty(e)))
     .sort((a, b) => a.shift.localeCompare(b.shift) || a.full_name.localeCompare(b.full_name));
 }
 async function loadDay() {
+  if (isMuhandis()) {
+    S.day.loading = true; rerenderView();
+    try {
+      const cal = await q(sb.from("shift_calendar").select("*").eq("date", S.date));
+      S.day.calAll = Object.fromEntries(cal.map(c => [(c.grafik || "3") + "|" + c.shift, c.shift_time]));
+      S.day.myDuty = S.day.calAll["3|" + S.profile.shift] || null;
+    } catch (e) { S.day.calAll = {}; S.day.myDuty = null; }
+    const secs = visibleSections().filter(s => S.employees.some(e => e.active && e.section_id === s.id && onDuty(e)));
+    if (secs.length && !secs.some(s => s.id === S.sectionId)) S.sectionId = secs[0].id;
+    if (!secs.length) { S.day.rows = {}; S.day.original = {}; S.day.leaves = {}; S.day.report = null; S.day.loading = false; rerenderView(); return; }
+  }
   if (!S.sectionId) { rerenderView(); return; }
   S.day.loading = true; rerenderView();
   const emps = dayEmployees(); const ids = emps.map(e => e.id);
@@ -315,7 +336,8 @@ async function loadDay() {
     Object.values(leaves).forEach(l => { if (!rows[l.employee_id]) rows[l.employee_id] = { status: l.reason_code, late_hours: null, note: "", auto: true }; });
     const grafik = secGrafik(S.sectionId);
     S.day.calendar = grafik === "1" ? {} : Object.fromEntries(cal.filter(c => (c.grafik || "3") === grafik).map(c => [c.shift, c.shift_time]));
-    if (att.length) S.shiftTime = att[0].shift_time;
+    if (isMuhandis()) S.shiftTime = S.day.myDuty;
+    else if (att.length) S.shiftTime = att[0].shift_time;
     else {
       const mine = new Set(emps.map(e => e.shift));
       const times = [...new Set(Object.entries(S.day.calendar).filter(([sh, x]) => mine.has(sh) && x !== "dam").map(([, x]) => x))];
@@ -330,18 +352,24 @@ async function loadDay() {
 function dayReadonly() {
   if (S.profile.role === "viewer") return true;
   if (isAdmin()) return false;
+  if (isMuhandis() && !(S.day.myDuty === "kunduzgi" || S.day.myDuty === "tungi")) return true;
   if (S.day.report && S.day.report.status === "approved") return true;
   if (S.date > today() || S.date < addDays(today(), -7)) return true;
   return false;
 }
 function secGrafik(id) { const s = secById(id); return (s && s.grafik) || "3"; }
 function isWorkingToday(e) {
+  if (isMuhandis()) return true;
   const cal = S.day.calendar || {};
   if (!Object.keys(cal).length || e.shift === "K" || e.shift === "C") return true;
   return cal[e.shift] ? cal[e.shift] !== "dam" : true;
 }
 function renderMark() {
-  const secs = visibleSections();
+  const secs = isMuhandis() && S.day.calAll ? visibleSections().filter(s => S.employees.some(e => e.active && e.section_id === s.id && onDuty(e))) : visibleSections();
+  if (isMuhandis() && !S.profile.shift) return `<div class="page-head"><h1>${t("Davomat")}</h1></div><div class="card empty">${t("Sizga hali smena (A, B yoki D) belgilanmagan. Administratorga murojaat qiling.")}</div>`;
+  if (isMuhandis() && S.day.calAll && !secs.length) return `<div class="page-head"><div><h1>${t("Davomat")}</h1></div>
+    <input type="date" class="input" style="width:auto" value="${S.date}" max="${today()}" onchange="A.setDate(this.value)"></div>
+    <div class="card empty">${S.day.myDuty === "dam" ? t("Bu kuni sizning smenangiz dam oladi. Belgilash navbatdagi muhandisda.") : !S.day.myDuty ? t("Bu kun uchun smena grafigi kiritilmagan. Administratorga murojaat qiling.") : t("Bu kuni siz bilan bir vaqtda ishlaydigan ofis xodimi yoki tarozibon yo'q.")}</div>`;
   if (!secs.length) return `<div class="page-head"><h1>${t("Davomat")}</h1></div>
     <div class="card empty">${isAdmin() ? t("Avval Tuzilma bo'limida uchastka yarating va xodimlarni biriktiring.") : t("Sizga hali uchastka biriktirilmagan. Administratorga murojaat qiling.")}</div>`;
   const sec = secById(S.sectionId);
@@ -378,6 +406,7 @@ function renderMark() {
   <div class="page-head">
     <div><h1>${t("Davomat")}</h1><div class="sub">${esc(secLabel(sec))}${sec && sec.usta_id ? " · " + esc(profName(sec.usta_id)) : ""}</div></div>
   </div>
+  ${isMuhandis() ? `<div class="banner info">${t("Navbatchi muhandis")}: ${esc(S.profile.shift)} ${t("smena")}, ${t(S.day.myDuty === "tungi" ? "tungi" : "kunduzgi")}. ${t("Siz bilan bir vaqtda ishlayotgan ofis xodimlari va tarozibonlar ko'rsatilgan.")}</div>` : ""}
   <div class="card">
     <div class="row" style="gap:10px">
       <input type="date" class="input" style="width:auto" value="${S.date}" max="${isAdmin() ? "" : today()}" onchange="A.setDate(this.value)">
@@ -1012,12 +1041,12 @@ async function deleteRow(table, id) {
 //  FOYDALANUVCHILAR
 // =====================================================================
 function renderUsers() {
-  const roleChip = r => r === "admin" ? `<span class="chip bad">${t("Administrator")}</span>` : r === "viewer" ? `<span class="chip grey">${t("Kuzatuvchi")}</span>` : `<span class="chip brand">${t("Usta")}</span>`;
-  return `<div class="page-head"><div><h1>${t("Foydalanuvchilar")}</h1><div class="sub">${t("Admin — hammasi; Usta — faqat o'z uchastkasi; Kuzatuvchi — faqat ko'rish va hisobot")}</div></div>
+  const roleChip = (r, sh) => r === "admin" ? `<span class="chip bad">${t("Administrator")}</span>` : r === "viewer" ? `<span class="chip grey">${t("Kuzatuvchi")}</span>` : r === "muhandis" ? `<span class="chip warn">${t("Muhandis")}${sh ? " · " + esc(sh) : ""}</span>` : `<span class="chip brand">${t("Usta")}</span>`;
+  return `<div class="page-head"><div><h1>${t("Foydalanuvchilar")}</h1><div class="sub">${t("Admin: hammasi. Usta: o'z uchastkasi. Muhandis: navbatchilikdagi ofis xodimlari va tarozibonlar. Kuzatuvchi: faqat ko'rish.")}</div></div>
     <button class="btn primary" onclick="A.newUser()">+ ${t("Foydalanuvchi")}</button></div>
   <div class="table-wrap"><table><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("Uchastkalari")}</th><th>${t("Telefon")}</th><th></th></tr></thead><tbody>
   ${S.profiles.map(p => `<tr class="click" onclick="A.editUser('${p.id}')"><td><b>${esc(p.full_name || "—")}</b>${p.active ? "" : ` <span class="chip grey">${t("bloklangan")}</span>`}</td><td class="muted">${esc(p.username)}</td>
-    <td>${roleChip(p.role)}</td><td>${S.sections.filter(s => s.usta_id === p.id).map(s => esc(secLabel(s))).join(", ") || "—"}</td><td>${esc(p.phone || "")}</td><td>✏️</td></tr>`).join("")}
+    <td>${roleChip(p.role, p.shift)}</td><td>${p.role === "muhandis" ? t("Ofis xodimlari, Tarozibonlar (navbatchilik)") : S.sections.filter(s => s.usta_id === p.id).map(s => esc(secLabel(s))).join(", ") || "—"}</td><td>${esc(p.phone || "")}</td><td>✏️</td></tr>`).join("")}
   </tbody></table></div>`;
 }
 function genPass() { const a = "abcdefghjkmnpqrstuvwxyz23456789"; let s = ""; const r = crypto.getRandomValues(new Uint32Array(10)); r.forEach(x => s += a[x % a.length]); return s; }
@@ -1027,8 +1056,9 @@ function newUser() {
     <div class="grid g2" style="gap:0 12px">
       <div class="field"><label>${t("Login")} (${t("lotin harflarda")})</label><input class="input" id="us-login" required pattern="[a-zA-Z0-9_.\\-]{3,32}" autocapitalize="none" placeholder="usta_ub1"></div>
       <div class="field"><label>${t("Parol")}</label><input class="input" id="us-pass" required minlength="8" value="${genPass()}"></div>
-      <div class="field"><label>${t("Rol")}</label><select class="input" id="us-role"><option value="usta">${t("Usta")}</option><option value="viewer">${t("Kuzatuvchi")}</option><option value="admin">${t("Administrator")}</option></select></div>
+      <div class="field"><label>${t("Rol")}</label><select class="input" id="us-role" onchange="document.getElementById('us-shift-f').classList.toggle('hidden', this.value !== 'muhandis')"><option value="usta">${t("Usta")}</option><option value="muhandis">${t("Muhandis")}</option><option value="viewer">${t("Kuzatuvchi")}</option><option value="admin">${t("Administrator")}</option></select></div>
       <div class="field"><label>${t("Telefon")}</label><input class="input" id="us-phone" maxlength="30"></div>
+      <div class="field hidden" id="us-shift-f"><label>${t("Muhandis smenasi")}</label><select class="input" id="us-shift"><option>A</option><option>B</option><option>D</option></select></div>
     </div>
     <div class="muted small" style="margin-bottom:12px">${t("Login va parolni foydalanuvchiga shaxsan bering. Parolni keyin o'zgartirish mumkin.")}</div>
     <button class="btn primary block" id="us-btn">${t("Yaratish")}</button></form>`);
@@ -1048,7 +1078,9 @@ async function createUser() {
   const g = k => document.getElementById(k).value.trim();
   const btn = document.getElementById("us-btn"); btn.disabled = true;
   try {
-    await callAdmin({ action: "create", username: g("us-login").toLowerCase(), password: g("us-pass"), full_name: g("us-name"), role: g("us-role"), phone: g("us-phone") });
+    const role = g("us-role");
+    const res = await callAdmin({ action: "create", username: g("us-login").toLowerCase(), password: g("us-pass"), full_name: g("us-name"), role: role === "muhandis" ? "usta" : role, phone: g("us-phone") });
+    if (role === "muhandis" && res && res.id) await q(sb.from("profiles").update({ role: "muhandis", shift: g("us-shift") }).eq("id", res.id));
     const login = g("us-login").toLowerCase(), pass = g("us-pass");
     await loadBase(); rerenderView();
     openModal(modalHead("✅ " + t("Foydalanuvchi yaratildi")) + `<div class="card" style="background:#f5f7f6"><div>${t("Login")}: <b>${esc(login)}</b></div><div>${t("Parol")}: <b>${esc(pass)}</b></div></div>
@@ -1061,7 +1093,8 @@ function editUser(id) {
   openModal(modalHead(esc(p.full_name || p.username), esc(p.username)) + `<form onsubmit="event.preventDefault();A.saveUser('${id}')">
     <div class="field"><label>${t("F.I.Sh.")}</label><input class="input" id="eu-name" value="${esc(p.full_name)}" maxlength="80"></div>
     <div class="grid g2" style="gap:0 12px">
-      <div class="field"><label>${t("Rol")}</label><select class="input" id="eu-role" ${self ? "disabled" : ""}>${["usta", "viewer", "admin"].map(r => `<option value="${r}"${r === p.role ? " selected" : ""}>${t({ usta: "Usta", viewer: "Kuzatuvchi", admin: "Administrator" }[r])}</option>`).join("")}</select></div>
+      <div class="field"><label>${t("Rol")}</label><select class="input" id="eu-role" ${self ? "disabled" : ""}>${["usta", "muhandis", "viewer", "admin"].map(r => `<option value="${r}"${r === p.role ? " selected" : ""}>${t(ROLE_LABEL[r])}</option>`).join("")}</select></div>
+      <div class="field"><label>${t("Muhandis smenasi")}</label><select class="input" id="eu-shift" ${self ? "disabled" : ""}><option value="">—</option>${["A", "B", "D"].map(x => `<option${x === p.shift ? " selected" : ""}>${x}</option>`).join("")}</select></div>
       <div class="field"><label>${t("Telefon")}</label><input class="input" id="eu-phone" value="${esc(p.phone || "")}" maxlength="30"></div>
     </div>
     <label class="row" style="margin-bottom:14px"><input type="checkbox" id="eu-active"${p.active ? " checked" : ""} ${self ? "disabled" : ""}> ${t("Faol (tizimga kira oladi)")}</label>
@@ -1072,7 +1105,7 @@ function editUser(id) {
 }
 async function saveUser(id) {
   const row = { full_name: document.getElementById("eu-name").value.trim(), phone: document.getElementById("eu-phone").value.trim() || null };
-  if (id !== S.profile.id) { row.role = document.getElementById("eu-role").value; row.active = document.getElementById("eu-active").checked; }
+  if (id !== S.profile.id) { row.role = document.getElementById("eu-role").value; row.active = document.getElementById("eu-active").checked; row.shift = row.role === "muhandis" ? (document.getElementById("eu-shift").value || null) : null; if (row.role === "muhandis" && !row.shift) { toast(t("Muhandis uchun smenani tanlang")); return; } }
   try { await q(sb.from("profiles").update(row).eq("id", id)); await loadBase(); closeModal(); rerenderView(); toast("✅ " + t("Saqlandi")); }
   catch (e) { toast(errMsg(e)); }
 }
