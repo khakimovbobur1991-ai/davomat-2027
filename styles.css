@@ -281,3 +281,7 @@ html.tg input,html.tg textarea{-webkit-user-select:text;user-select:text}
 ol.steps{padding-left:20px;margin:0 0 12px;line-height:1.6}
 ol.steps li{margin-bottom:6px}
 .banner.ok{background:var(--ok-soft);color:var(--ok)}
+
+.chip-btn{border:1px solid var(--line,#dde2dd);background:var(--card,#fff);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;color:inherit;font-family:inherit}
+.chip-btn:hover{border-color:var(--brand,#1f7a4d)}
+.el-chip{flex:none;white-space:nowrap}

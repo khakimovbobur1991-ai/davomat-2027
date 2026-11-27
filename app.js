@@ -254,7 +254,7 @@ function openMenu() {
 const TG_WHAT = {
   usta: "Topshirilmagan uchastkalaringiz eslatmasi, kun tasdiqlanganda xabar va kunlik hisobot.",
   muhandis: "Navbatchilik kunlaringizda topshirilmagan uchastkalar eslatmasi va kunlik hisobot.",
-  smena_ustasi: "Topshirilmagan uchastkalar eslatmasi, ustalar kunni topshirganda xabar va kunlik hisobot.",
+  smena_ustasi: "Topshirilmagan uchastkalar eslatmasi, ustalar kunni topshirganda va xodim ishdan erta ketganda xabar, kunlik hisobot.",
   bolinma_boshligi: "Uchastkalaringizda kun topshirilganda va tasdiqlanganda xabar, kunlik hisobot.",
   bolim_boshligi: "Hamma bo'limlar bo'yicha kunlik hisobot.",
   admin: "Hamma bo'limlar bo'yicha kunlik hisobot.",
@@ -449,12 +449,14 @@ async function loadDay() {
   S.day.loading = true; rerenderView();
   const emps = dayEmployees(); const ids = emps.map(e => e.id);
   try {
-    const [att, lv, rep, cal] = await Promise.all([
+    const [att, lv, rep, cal, early] = await Promise.all([
       ids.length ? q(sb.from("attendance").select("*").eq("date", S.date).in("employee_id", ids)) : [],
       ids.length ? q(sb.from("leaves").select("*").lte("date_from", S.date).gte("date_to", S.date).in("employee_id", ids)) : [],
       q(sb.from("day_reports").select("*").eq("section_id", S.sectionId).eq("date", S.date).maybeSingle()),
-      q(sb.from("shift_calendar").select("*").eq("date", S.date))
+      q(sb.from("shift_calendar").select("*").eq("date", S.date)),
+      ids.length ? q(sb.from("early_leaves").select("*").eq("date", S.date).in("employee_id", ids)).catch(() => []) : []
     ]);
+    S.day.early = Object.fromEntries((early || []).map(x => [x.employee_id, x]));
     const rows = {};
     att.forEach(a => rows[a.employee_id] = { status: a.status, late_hours: a.late_hours, note: a.note || "", shift_time: a.shift_time });
     const leaves = {}; lv.forEach(l => leaves[l.employee_id] = l);
@@ -523,6 +525,7 @@ function renderMark() {
       return `<div class="emp${cls}" onclick="${ro ? `A.openEmployee(${e.id})` : `A.pick(${e.id})`}">
         <span class="sh">${esc(e.shift)}</span><span class="tab">${esc(e.tabel)}</span>
         <span class="nm">${esc(e.full_name)}${lv ? ` <span class="chip brand">🏖️ ${t("reja")}</span>` : ""}${r && r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</span>
+        ${(S.day.early || {})[e.id] ? `<span class="chip warn el-chip" title="${esc(S.day.early[e.id].reason)}">🚪 ${esc(String(S.day.early[e.id].left_at).slice(0, 5))}</span>` : ""}
         ${r ? `<span class="pill" style="background:${rColor(r.status)}">${esc(r.status === "K" ? "✓ " + t("Keldi") : r.status === "VAQT" ? "⏱ " + (r.late_hours ? r.late_hours + " " + t("soat") : t("Kechikdi")) : r.status)}</span>`
           : `<span class="chip grey">${t("belgilanmagan")}</span>`}
       </div>`;
@@ -559,6 +562,7 @@ function renderMark() {
       <h2>${t("Xodimlar")} ${unmarked ? `<span class="chip warn">${unmarked} ${t("belgilanmagan")}</span>` : ""}</h2>
       <div class="row">
         ${hidden ? `<button class="btn sm" onclick="A.toggleAll()">${t("Dam olayotganlarni ko'rsatish")} (${hidden})</button>` : S.showAll ? `<button class="btn sm" onclick="A.toggleAll()">${t("Faqat bugun ishdagilar")}</button>` : ""}
+        ${canEarly() ? `<button class="btn sm" onclick="A.earlyForm()">🚪 ${t("Erta ketdi")}</button>` : ""}
         ${!ro && unmarked ? `<button class="btn sm" onclick="A.allPresent()">✓ ${t("Qolganlar keldi")} (${unmarked})</button>` : ""}
       </div>
     </div>
@@ -624,6 +628,59 @@ async function setSection(v) { if (!(await confirmLeave())) return; S.sectionId 
 function setShiftTime(v) { S.shiftTime = v; S.day.dirty = true; rerenderView(); }
 function toggleAll() { S.showAll = !S.showAll; rerenderView(); }
 async function confirmLeave() { return !S.day.dirty || ask(t("Saqlanmagan o'zgarishlar bor. Davom etasizmi?")); }
+// ---------- Erta ketish (ruxsat bilan) ----------
+const EARLY_REASONS = ["Oilaviy sabab", "Kasallik / shifokorga", "Shaxsiy ish", "Rahbariyat topshirig'i", "O'qish / imtihon"];
+function canEarly() {
+  if (isAdmin()) return true;
+  if (!["usta", "muhandis", "smena_ustasi"].includes(myRole())) return false;
+  const d = today(), y = addDays(d, -1);
+  return S.date === d || S.date === y;
+}
+function nowHM() {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: C.TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+}
+function earlyForm(empId) {
+  const ex = empId ? (S.day.early || {})[empId] : null;
+  const emps = dayEmployees().filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
+  const e = empId ? empById(empId) : null;
+  openModal(modalHead("🚪 " + t("Ishdan erta ketish"), `${disp(S.date)}${e ? " · " + esc(e.full_name) : ""}`) + `
+    ${e ? `<input type="hidden" id="el-emp" value="${e.id}">` : `<div class="field"><label>${t("Xodim")}</label>
+      <select class="input" id="el-emp"><option value="">— ${t("tanlang")} —</option>${emps.map(x => `<option value="${x.id}">${esc(x.full_name)} · ${esc(x.tabel)}${(S.day.early || {})[x.id] ? " 🚪" : ""}</option>`).join("")}</select></div>`}
+    <div class="grid g2">
+      <div class="field"><label>${t("Ketgan vaqti")}</label><input class="input" id="el-time" type="time" value="${ex ? String(ex.left_at).slice(0, 5) : nowHM()}"></div>
+      <div class="field"><label>${t("Sabab")}</label><input class="input" id="el-reason" maxlength="200" value="${esc(ex ? ex.reason : "")}" placeholder="${t("masalan: oilaviy sabab")}"></div>
+    </div>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin:-4px 0 12px">${EARLY_REASONS.map(r => `<button class="chip-btn" onclick="document.getElementById('el-reason').value=${jsq(t(r))}">${esc(t(r))}</button>`).join("")}</div>
+    <div class="field"><label>${t("Izoh")}</label><input class="input" id="el-note" maxlength="300" value="${esc(ex && ex.note || "")}" placeholder="${t("kim ruxsat berdi va h.k.")}"></div>
+    <div class="muted small" style="margin-bottom:12px">📨 ${t("Saqlangach, tegishli smena ustasiga Telegram orqali xabar boradi.")}</div>
+    <div class="row" style="justify-content:space-between">
+      ${ex ? `<button class="btn danger" onclick="A.deleteEarly(${ex.id})">${t("O'chirish")}</button>` : "<span></span>"}
+      <button class="btn primary" onclick="A.saveEarly()">${t("Saqlash")}</button>
+    </div>`);
+  if (!e) { const sel = document.getElementById("el-emp"); sel.onchange = () => { const v = +sel.value; if (v && (S.day.early || {})[v]) earlyForm(v); }; }
+}
+async function saveEarly() {
+  const emp = +document.getElementById("el-emp").value;
+  const left_at = document.getElementById("el-time").value;
+  const reason = document.getElementById("el-reason").value.trim();
+  const note = document.getElementById("el-note").value.trim() || null;
+  if (!emp) return toast(t("Xodimni tanlang"));
+  if (!left_at) return toast(t("Ketgan vaqtini kiriting"));
+  if (!reason) return toast(t("Sababini kiriting"));
+  try {
+    const row = await q(sb.from("early_leaves").upsert({ employee_id: emp, date: S.date, left_at, reason, note }, { onConflict: "employee_id,date" }).select().single());
+    S.day.early = S.day.early || {}; S.day.early[emp] = row;
+    haptic("success"); closeModal(); toast("🚪 " + t("Saqlandi")); rerenderView();
+  } catch (e) { toast(errMsg(e), 4000); }
+}
+async function deleteEarly(id) {
+  if (!(await ask(t("Erta ketish yozuvi o'chirilsinmi?")))) return;
+  try {
+    await q(sb.from("early_leaves").delete().eq("id", id));
+    for (const k in (S.day.early || {})) if (S.day.early[k].id === id) delete S.day.early[k];
+    closeModal(); toast(t("O'chirildi")); rerenderView();
+  } catch (e) { toast(errMsg(e)); }
+}
 function markRestPresent() {
   const all = dayEmployees().filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
   let n = 0;
@@ -656,7 +713,7 @@ function pick(empId) {
     </div>
     <div class="row" style="justify-content:space-between">
       ${S.day.rows[empId] ? `<button class="btn danger" onclick="A.clearStatus(${empId})">${t("Belgini olib tashlash")}</button>` : "<span></span>"}
-      <div class="row"><button class="btn" onclick="A.openEmployee(${empId})">👤 ${t("Kartochka")}</button>
+      <div class="row">${canEarly() ? `<button class="btn" onclick="A.earlyForm(${empId})">🚪 ${t("Erta ketdi")}</button>` : ""}<button class="btn" onclick="A.openEmployee(${empId})">👤 ${t("Kartochka")}</button>
       <button class="btn primary" onclick="A.setStatus(${empId}, null)">${t("Tayyor")}</button></div>
     </div>`);
 }
@@ -1669,7 +1726,7 @@ async function runImport() {
 // =====================================================================
 window.A = {
   go, setLang, login, logout, openMenu, closeModal, flushQueue,
-  tgPanel, tgLink, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, restPresentSubmit, pick, setStatus, clearStatus, saveDay, approve,
+  tgPanel, tgLink, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, restPresentSubmit, earlyForm, saveEarly, deleteEarly, pick, setStatus, clearStatus, saveDay, approve,
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,

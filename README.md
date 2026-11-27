@@ -38,6 +38,7 @@ Fayllarni tartib bilan ishga tushiring:
 8. `supabase/08_tabelchi_kuzatuvchi.sql`: Tabelchi roli, Kuzatuvchi faqat tasdiqlangan davomatni ko'radi.
 9. `supabase/09_taqdirlash_uniforma.sql`: xodimlarni taqdirlash va uniforma berilishi.
 10. `supabase/10_telegram_bildirishnomalar.sql`: shaxsiy Telegram bildirishnomalari, yuborish jurnali.
+11. `supabase/11_erta_ketish.sql`: ruxsat bilan ishdan erta ketganlar, smena ustasiga Telegram xabari.
 
 ### 2. Birinchi admin
 **Authentication → Users → Add user → Create new user** ga o'ting:
@@ -78,5 +79,6 @@ supabase/07_rollar.sql                                — rahbar rollari
 supabase/08_tabelchi_kuzatuvchi.sql                   — tabelchi, kuzatuvchi
 supabase/09_taqdirlash_uniforma.sql                   — taqdirlash, uniforma
 supabase/10_telegram_bildirishnomalar.sql             — Telegram bildirishnomalari
+supabase/11_erta_ketish.sql                           — Erta ketish yozuvlari
 supabase/functions/admin-users/index.ts               — foydalanuvchilarni boshqarish
 ```
