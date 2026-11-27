@@ -291,11 +291,14 @@ async function loadDay() {
     const leaves = {}; lv.forEach(l => leaves[l.employee_id] = l);
     // Rejalashtirilgan ta'tillarni avtomatik to'ldirish
     Object.values(leaves).forEach(l => { if (!rows[l.employee_id]) rows[l.employee_id] = { status: l.reason_code, late_hours: null, note: "", auto: true }; });
-    S.day.calendar = Object.fromEntries(cal.map(c => [c.shift, c.shift_time]));
+    const grafik = secGrafik(S.sectionId);
+    S.day.calendar = grafik === "1" ? {} : Object.fromEntries(cal.filter(c => (c.grafik || "3") === grafik).map(c => [c.shift, c.shift_time]));
     if (att.length) S.shiftTime = att[0].shift_time;
     else {
-      const times = Object.values(S.day.calendar).filter(x => x !== "dam");
+      const mine = new Set(emps.map(e => e.shift));
+      const times = [...new Set(Object.entries(S.day.calendar).filter(([sh, x]) => mine.has(sh) && x !== "dam").map(([, x]) => x))];
       if (times.length === 1) S.shiftTime = times[0];
+      else if (grafik === "1") S.shiftTime = "kunduzgi";
     }
     S.day.rows = rows; S.day.original = JSON.parse(JSON.stringify(rows)); S.day.leaves = leaves;
     S.day.report = rep; S.day.dirty = Object.values(rows).some(r => r.auto);
@@ -309,6 +312,7 @@ function dayReadonly() {
   if (S.date > today() || S.date < addDays(today(), -7)) return true;
   return false;
 }
+function secGrafik(id) { const s = secById(id); return (s && s.grafik) || "3"; }
 function isWorkingToday(e) {
   const cal = S.day.calendar || {};
   if (!Object.keys(cal).length || e.shift === "K" || e.shift === "C") return true;
@@ -840,10 +844,11 @@ async function loadCalendar() {
   const m = S.cal.month;
   try {
     const rows = await q(sb.from("shift_calendar").select("*").gte("date", m + "-01").lte("date", m + "-" + String(monthDays(m)).padStart(2, "0")));
-    S.cal.data = {}; rows.forEach(r => S.cal.data[r.date + "|" + r.shift] = r.shift_time);
+    S.cal.data = {}; rows.forEach(r => S.cal.data[r.date + "|" + (r.grafik || "3") + "|" + r.shift] = r.shift_time);
   } catch (e) { S.cal.data = {}; toast(errMsg(e)); }
   rerenderView();
 }
+const CAL_ROWS = [["3", "A"], ["3", "B"], ["3", "D"], ["2", "A"], ["2", "B"]];
 const CAL_STYLE = { kunduzgi: ["☀️", "#fef3c7", "#b45309"], tungi: ["🌙", "#e0e7ff", "#4338ca"], dam: ["—", "#f1f5f9", "#94a3b8"] };
 function renderCalendar() {
   const m = S.cal.month, n = monthDays(m);
@@ -853,19 +858,20 @@ function renderCalendar() {
   if (!S.cal.data) return head + `<div class="spinner"></div>`;
   const days = Array.from({ length: n }, (_, i) => m + "-" + String(i + 1).padStart(2, "0"));
   return head + `<div class="table-wrap"><table class="tabel"><thead><tr><th class="name" style="min-width:70px">${t("Smena")}</th>${days.map(d => `<th class="${weekday(d) === 0 ? "we" : ""}">${Number(d.slice(8))}</th>`).join("")}</tr></thead><tbody>
-    ${["A", "B", "D"].map(sh => `<tr><td class="name"><b>${sh}</b></td>${days.map(d => { const v = S.cal.data[d + "|" + sh]; const st = v ? CAL_STYLE[v] : null;
-      return `<td><div class="shiftcell" style="background:${st ? st[1] : "transparent"};color:${st ? st[2] : "#cbd5e1"}" ${isAdmin() ? `onclick="A.calCycle('${d}','${sh}')"` : ""}>${st ? st[0] : "·"}</div></td>`; }).join("")}</tr>`).join("")}
+    ${CAL_ROWS.map(([g, sh], i) => (i === 0 || CAL_ROWS[i - 1][0] !== g ? `<tr><td class="name" colspan="${days.length + 1}" style="background:#f8fafc"><b>${t(g === "3" ? "3 smenali grafik (UB, PPS1, Cleaning, Tarozibonlar)" : "2 smenali grafik (UA, PPS2)")}</b></td></tr>` : "") + `<tr><td class="name"><b>${sh}</b> <span class="muted small">${g === "3" ? "3" : "2"}</span></td>${days.map(d => { const v = S.cal.data[d + "|" + g + "|" + sh]; const st = v ? CAL_STYLE[v] : null;
+      return `<td><div class="shiftcell" style="background:${st ? st[1] : "transparent"};color:${st ? st[2] : "#cbd5e1"}" ${isAdmin() ? `onclick="A.calCycle('${d}','${g}','${sh}')"` : ""}>${st ? st[0] : "·"}</div></td>`; }).join("")}</tr>`).join("")}
   </tbody></table></div>
   <div class="row small muted" style="margin-top:10px">☀️ ${t("Kunduzgi")} &nbsp; 🌙 ${t("Tungi")} &nbsp; — ${t("Dam")} &nbsp; · ${t("belgilanmagan (hamma ko'rinadi)")}${isAdmin() ? " &nbsp; | " + t("Katakni bosib o'zgartiring") : ""}</div>`;
 }
 function calMonth(n) { S.cal.month = shiftMonth(S.cal.month, n); loadCalendar(); }
-async function calCycle(d, sh) {
-  const order = [undefined, "kunduzgi", "tungi", "dam"]; const cur = S.cal.data[d + "|" + sh];
+async function calCycle(d, g, sh) {
+  const key = d + "|" + g + "|" + sh;
+  const order = [undefined, "kunduzgi", "tungi", "dam"]; const cur = S.cal.data[key];
   const next = order[(order.indexOf(cur) + 1) % order.length];
   try {
-    if (next) await q(sb.from("shift_calendar").upsert({ date: d, shift: sh, shift_time: next }));
-    else await q(sb.from("shift_calendar").delete().eq("date", d).eq("shift", sh));
-    if (next) S.cal.data[d + "|" + sh] = next; else delete S.cal.data[d + "|" + sh];
+    if (next) await q(sb.from("shift_calendar").upsert({ grafik: g, date: d, shift: sh, shift_time: next }, { onConflict: "grafik,date,shift" }));
+    else await q(sb.from("shift_calendar").delete().eq("grafik", g).eq("date", d).eq("shift", sh));
+    if (next) S.cal.data[key] = next; else delete S.cal.data[key];
     rerenderView();
   } catch (e) { toast(errMsg(e)); }
 }
@@ -874,7 +880,7 @@ function patternForm() {
   openModal(modalHead(t("Naqsh bilan to'ldirish"), t("K = kunduzgi, T = tungi, D = dam. Masalan: KKTTDD — 2 kun kunduzgi, 2 kun tungi, 2 kun dam.")) + `
     <form onsubmit="event.preventDefault();A.applyPattern()">
     <div class="grid g2" style="gap:0 12px">
-      <div class="field"><label>${t("Smena")}</label><select class="input" id="pt-shift"><option>A</option><option>B</option><option>D</option></select></div>
+      <div class="field"><label>${t("Smena")}</label><select class="input" id="pt-shift">${CAL_ROWS.map(([g, sh]) => `<option value="${g}|${sh}">${sh} — ${t(g === "3" ? "3 smenali" : "2 smenali")}</option>`).join("")}</select></div>
       <div class="field"><label>${t("Naqsh")}</label><input class="input" id="pt-pat" value="KKTTDD" pattern="[KTDktd]+" required style="text-transform:uppercase;letter-spacing:2px;font-weight:700"></div>
       <div class="field"><label>${t("Naqshning 1-kuni qaysi sana")}</label><input class="input" type="date" id="pt-start" value="${m}-01" required></div>
       <div class="field"><label>&nbsp;</label><div class="muted small">${t("Shu sanada naqshning birinchi harfi bo'ladi")}</div></div>
@@ -886,7 +892,7 @@ function patternForm() {
 async function applyPattern() {
   const g = id => document.getElementById(id).value;
   try {
-    const n = await q(sb.rpc("fill_shift_pattern", { p_shift: g("pt-shift"), p_start: g("pt-start"), p_pattern: g("pt-pat").toUpperCase(), p_from: g("pt-from"), p_to: g("pt-to") }));
+    const n = await q(sb.rpc("fill_shift_pattern", { p_grafik: g("pt-shift").split("|")[0], p_shift: g("pt-shift").split("|")[1], p_start: g("pt-start"), p_pattern: g("pt-pat").toUpperCase(), p_from: g("pt-from"), p_to: g("pt-to") }));
     closeModal(); toast(`✅ ${n} ${t("kun to'ldirildi")}`); loadCalendar();
   } catch (e) { toast(errMsg(e), 4000); }
 }
@@ -927,13 +933,16 @@ function editSection(id) {
     <div class="field"><label>${t("Bo'lim")}</label><select class="input" id="sc-dep" required>${S.departments.map(d => `<option value="${d.id}"${d.id === s.department_id ? " selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
     <div class="field"><label>${t("Uchastka nomi")}</label><input class="input" id="sc-name" value="${esc(s.name)}" required maxlength="60"></div>
     <div class="field"><label>${t("Usta")}</label><select class="input" id="sc-usta"><option value="">— ${t("biriktirilmagan")} —</option>${ustas.map(p => `<option value="${p.id}"${p.id === s.usta_id ? " selected" : ""}>${esc(p.full_name || p.username)} (${esc(p.username)})</option>`).join("")}</select></div>
-    <div class="field"><label>${t("Ish o'rinlari soni (shtat)")}</label><input class="input" type="number" min="0" id="sc-slots" value="${s.slots}"></div>
+    <div class="grid g2" style="gap:0 12px">
+      <div class="field"><label>${t("Ish o'rinlari soni (shtat)")}</label><input class="input" type="number" min="0" id="sc-slots" value="${s.slots}"></div>
+      <div class="field"><label>${t("Smena grafigi")}</label><select class="input" id="sc-grafik">${[["3", "3 smenali"], ["2", "2 smenali"], ["1", "1 smenali (C)"]].map(([v, l]) => `<option value="${v}"${v === (s.grafik || "3") ? " selected" : ""}>${t(l)}</option>`).join("")}</select></div>
+    </div>
     <label class="row" style="margin-bottom:14px"><input type="checkbox" id="sc-active"${s.active ? " checked" : ""}> ${t("Faol")}</label>
     <div class="row" style="justify-content:space-between">${id ? `<button type="button" class="btn danger" onclick="A.deleteRow('sections',${id})">${t("O'chirish")}</button>` : "<span></span>"}<button class="btn primary">${t("Saqlash")}</button></div></form>`);
 }
 async function saveSection(id) {
   const g = k => document.getElementById(k).value;
-  const row = { department_id: Number(g("sc-dep")), name: g("sc-name").trim(), usta_id: g("sc-usta") || null, slots: Number(g("sc-slots")) || 0, active: document.getElementById("sc-active").checked };
+  const row = { department_id: Number(g("sc-dep")), name: g("sc-name").trim(), usta_id: g("sc-usta") || null, slots: Number(g("sc-slots")) || 0, grafik: g("sc-grafik"), active: document.getElementById("sc-active").checked };
   try { id ? await q(sb.from("sections").update(row).eq("id", id)) : await q(sb.from("sections").insert(row)); await loadBase(); closeModal(); rerenderView(); toast("✅ " + t("Saqlandi")); }
   catch (e) { toast(errMsg(e)); }
 }

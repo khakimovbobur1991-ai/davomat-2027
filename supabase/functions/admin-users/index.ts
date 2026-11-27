@@ -18,21 +18,31 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST kerak" }, 405);
 
-  // Yangi loyihalarda kalit SUPABASE_SECRET_KEYS ichida, eskilarida SUPABASE_SERVICE_ROLE_KEY
-  let key = "";
-  try { key = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default || ""; } catch { /* */ }
-  if (!key) key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, key, {
+  const URL = Deno.env.get("SUPABASE_URL")!;
+  const pick = (jsonName: string, legacy: string) => {
+    let k = "";
+    try { k = JSON.parse(Deno.env.get(jsonName) || "{}").default || ""; } catch { /* */ }
+    return k || Deno.env.get(legacy) || "";
+  };
+  // Yangi loyihalarda kalitlar SUPABASE_SECRET_KEYS / SUPABASE_PUBLISHABLE_KEYS ichida
+  const SECRET = pick("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
+  const PUBLIC = pick("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+  const admin = createClient(URL, SECRET, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // Chaqiruvchini tekshirish — uning o'z sessiyasi bilan (maxfiy kalitga bog'liq emas)
+  const authHeader = req.headers.get("Authorization") || "";
+  const jwt = authHeader.replace(/^Bearer\s+/i, "");
+  if (!jwt) return json({ error: "Kirish talab qilinadi" }, 401);
+  const asUser = createClient(URL, PUBLIC || SECRET, {
+    global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-
-  // Chaqiruvchini tekshirish
-  const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!jwt) return json({ error: "Kirish talab qilinadi" }, 401);
-  const { data: who, error: whoErr } = await admin.auth.getUser(jwt);
-  if (whoErr || !who?.user) return json({ error: "Sessiya yaroqsiz" }, 401);
-  const { data: me } = await admin.from("profiles").select("role, active").eq("id", who.user.id).single();
+  const { data: who, error: whoErr } = await asUser.auth.getUser(jwt);
+  if (whoErr || !who?.user) return json({ error: "Sessiya yaroqsiz: " + (whoErr?.message || "") }, 401);
+  const { data: me, error: meErr } = await asUser.from("profiles").select("role, active").eq("id", who.user.id).maybeSingle();
+  if (meErr) return json({ error: "Profilni o'qib bo'lmadi: " + meErr.message }, 500);
   if (!me || me.role !== "admin" || !me.active) return json({ error: "Faqat admin uchun" }, 403);
+  if (!SECRET) return json({ error: "Funksiyada maxfiy kalit topilmadi (SUPABASE_SECRET_KEYS)" }, 500);
 
   let body: Record<string, string>;
   try { body = await req.json(); } catch { return json({ error: "Noto'g'ri so'rov" }, 400); }

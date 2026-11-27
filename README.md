@@ -31,6 +31,7 @@ Fayllarni tartib bilan ishga tushiring:
 1. `supabase/01_schema.sql`: jadvallar, rollar, himoya.
 2. `supabase/02_telegram.sql`: Telegram hisobot va jadval (pg_cron, pg_net).
 3. Xodimlar ro'yxati: Excel'dan import qilinadi (ilovada **Xodimlar → Excel'dan import**) yoki alohida SQL fayl orqali. Shaxsiy ma'lumotli faylni repozitoriyga qo'ymang.
+4. `supabase/04_smena_uchastkalar.sql`: bo'limlarni smenalar bo'yicha uchastkalarga bo'lish (A/B/D, A/B, C).
 
 ### 2. Birinchi admin
 **Authentication → Users → Add user → Create new user** ga o'ting:
@@ -64,5 +65,6 @@ index.html, styles.css, app.js, i18n.js, config.js   — ilova
 sw.js, manifest.webmanifest, icon.svg                 — oflayn ishlash / o'rnatish
 supabase/01_schema.sql                                — baza
 supabase/02_telegram.sql                              — Telegram
+supabase/04_smena_uchastkalar.sql                     — smena uchastkalari
 supabase/functions/admin-users/index.ts               — foydalanuvchilarni boshqarish
 ```
