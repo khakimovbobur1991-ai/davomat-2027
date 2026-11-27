@@ -477,7 +477,14 @@ async function loadDash() {
       q(sb.rpc("reason_stats", { p_from: m1, p_to: d })),
       q(sb.rpc("absence_streaks", { p_min: streakDays }))
     ]);
-    S.dash.data = { sum, tr, rs, st, from30 };
+    let calNext = null;
+    const td = today(), ym = td.slice(0, 7);
+    if (isAdmin() && Number(td.slice(8)) >= monthDays(ym) - 2) {
+      const nm = shiftMonth(ym, 1);
+      const rows = (await q(sb.rpc("calendar_month_status", { p_month: nm + "-01" })).catch(() => [])) || [];
+      { const full = CAL_ROWS.every(([g, sh]) => (rows.find(r => r.grafik === g && r.shift === sh) || {}).days >= monthDays(nm)); if (!full) calNext = nm; }
+    }
+    S.dash.data = { sum, tr, rs, st, from30, calNext };
   } catch (e) { S.dash.data = { error: errMsg(e) }; }
   rerenderView();
 }
@@ -520,6 +527,9 @@ function renderDash() {
     <div class="kpi"><div class="v">${submitted}/${withEmp.length}</div><div class="l">${t("Topshirgan uchastkalar")}</div></div>
     <div class="kpi"><div class="v">${vac}</div><div class="l">${t("Vakant o'rinlar")}</div></div>
   </div>
+  ${D.calNext ? `<div class="card row" style="border-color:#fde68a;background:#fffbeb;justify-content:space-between">
+    <span>📅 <b>${t("Keyingi oy smena grafigi hali tuzilmagan")}</b> <span class="muted small">(${monthName(D.calNext)})</span></span>
+    <button class="btn primary" onclick="A.buildNextMonth('${D.calNext}')">${t("Grafikni tuzish")}</button></div>` : ""}
   ${D.st.length ? `<div class="card" style="border-color:#fecaca;background:#fffafa">
     <div class="card-head"><h2>🚨 ${t("Ketma-ket sababsiz kelmaganlar")}</h2></div>
     ${D.st.map(x => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid #fee2e2;cursor:pointer" onclick="A.openEmployee(${x.employee_id})">
@@ -854,7 +864,7 @@ function renderCalendar() {
   const m = S.cal.month, n = monthDays(m);
   const head = `<div class="page-head"><div><h1>${t("Smena grafigi")}</h1><div class="sub">${t("Qaysi smena qaysi kuni ishlashi. Davomat oynasida dam olayotganlar yashiriladi.")}</div></div>
     <div class="row"><button class="btn sm" onclick="A.calMonth(-1)">‹</button><b style="min-width:120px;text-align:center">${monthName(m)}</b><button class="btn sm" onclick="A.calMonth(1)">›</button>
-    ${isAdmin() ? `<button class="btn primary" onclick="A.patternForm()">🔁 ${t("Naqsh bilan to'ldirish")}</button>` : ""}</div></div>`;
+    ${isAdmin() ? `<button class="btn" onclick="A.buildNextMonth('${shiftMonth(m, 1)}')">📅 ${t("Keyingi oy grafigini tuzish")}</button><button class="btn primary" onclick="A.patternForm()">🔁 ${t("Naqsh bilan to'ldirish")}</button>` : ""}</div></div>`;
   if (!S.cal.data) return head + `<div class="spinner"></div>`;
   const days = Array.from({ length: n }, (_, i) => m + "-" + String(i + 1).padStart(2, "0"));
   return head + `<div class="table-wrap"><table class="tabel"><thead><tr><th class="name" style="min-width:70px">${t("Smena")}</th>${days.map(d => `<th class="${weekday(d) === 0 ? "we" : ""}">${Number(d.slice(8))}</th>`).join("")}</tr></thead><tbody>
@@ -874,6 +884,20 @@ async function calCycle(d, g, sh) {
     if (next) S.cal.data[key] = next; else delete S.cal.data[key];
     rerenderView();
   } catch (e) { toast(errMsg(e)); }
+}
+async function buildNextMonth(ym) {
+  try {
+    const st = (await q(sb.rpc("calendar_month_status", { p_month: ym + "-01" }))) || [];
+    const has = st.some(r => r.days > 0);
+    let overwrite = false;
+    if (has) {
+      if (!confirm(`${monthName(ym)}: ${t("bu oy uchun grafik qisman yoki to'liq bor. Oldingi oy davomi bilan qayta yozilsinmi? (Bekor qilsangiz — faqat bo'sh kunlar to'ldiriladi)")}`)) overwrite = false;
+      else overwrite = true;
+    } else if (!confirm(`${monthName(ym)}: ${t("oldingi kunlardagi aylanish davom ettirilib grafik tuziladi. Davom etasizmi?")}`)) return;
+    const n = await q(sb.rpc("continue_shift_calendar", { p_month: ym + "-01", p_overwrite: overwrite }));
+    toast(`✅ ${monthName(ym)}: ${t("grafik tuzildi")} (${n})`, 4000);
+    S.cal.month = ym; go("calendar");
+  } catch (e) { toast(/continue_shift_calendar|calendar_month_status/.test(e.message) ? t("Avval 05_keyingi_oy_grafigi.sql ni ishga tushiring") : errMsg(e), 6000); }
 }
 function patternForm() {
   const m = S.cal.month;
@@ -1215,7 +1239,7 @@ window.A = {
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,
   editLeave, saveLeave, deleteLeave,
-  calMonth, calCycle, patternForm, applyPattern,
+  calMonth, calCycle, patternForm, applyPattern, buildNextMonth,
   editDept, saveDept, editSection, saveSection, deleteRow,
   newUser, createUser, editUser, saveUser, resetPass, deleteUser,
   loadAudit, saveSettings, saveToken, findChat, saveTelegram, testReport, updReason, newReason
