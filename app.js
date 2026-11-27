@@ -47,8 +47,17 @@ function rName(code) { const r = S.reasonMap[code]; return r ? (S.lang === "ru" 
 function rColor(code) { const r = S.reasonMap[code]; return r ? r.color : "#94a3b8"; }
 function isAdmin() { return S.profile && S.profile.role === "admin"; }
 function isMuhandis() { return S.profile && S.profile.role === "muhandis"; }
-const ROLE_LABEL = { admin: "Administrator", usta: "Usta", muhandis: "Muhandis", viewer: "Kuzatuvchi" };
-function isStaff() { return S.profile && (S.profile.role === "admin" || S.profile.role === "viewer"); }
+const ROLE_LABEL = { admin: "Administrator", bolim_boshligi: "Bo'lim boshlig'i", bolinma_boshligi: "Bo'linma boshlig'i", smena_ustasi: "Smena ustasi", usta: "Usta", muhandis: "Muhandis", viewer: "Kuzatuvchi" };
+const ROLES = Object.keys(ROLE_LABEL);
+const ROLE_CHIP = { admin: "bad", bolim_boshligi: "ok", bolinma_boshligi: "ok", smena_ustasi: "brand", usta: "brand", muhandis: "warn", viewer: "grey" };
+const SHIFT_ROLES = ["muhandis", "smena_ustasi"];       // smena (A/B/D) biriktiriladi
+const ASSIGN_ROLES = ["bolinma_boshligi", "smena_ustasi"]; // uchastkalar biriktiriladi
+function myRole() { return S.profile ? S.profile.role : ""; }
+function isStaff() { return ["admin", "viewer", "bolim_boshligi"].includes(myRole()); }
+function isReadOnlyRole() { return ["viewer", "bolim_boshligi", "bolinma_boshligi"].includes(myRole()); }
+function isAssigned() { return ASSIGN_ROLES.includes(myRole()); }
+function canApprove() { return ["admin", "smena_ustasi"].includes(myRole()); }
+function canLeaves() { return ["admin", "usta", "muhandis"].includes(myRole()); }
 function secById(id) { return S.sections.find(s => s.id === Number(id)); }
 function depById(id) { return S.departments.find(d => d.id === Number(id)); }
 function empById(id) { return S.employees.find(e => e.id === Number(id)); }
@@ -131,12 +140,12 @@ const LOGO = `<div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><pat
 function navItems() {
   const r = S.profile ? S.profile.role : "";
   const all = [
-    ["dash", "📊", "Bosh sahifa", ["admin", "viewer"]],
-    ["mark", "✅", "Davomat", ["admin", "usta", "muhandis", "viewer"]],
-    ["employees", "👥", "Xodimlar", ["admin", "usta", "muhandis", "viewer"]],
-    ["tabel", "📅", "Oylik tabel", ["admin", "usta", "muhandis", "viewer"]],
-    ["leaves", "🏖️", "Ta'tillar", ["admin", "usta", "muhandis", "viewer"]],
-    ["calendar", "🔄", "Smena grafigi", ["admin", "viewer"]],
+    ["dash", "📊", "Bosh sahifa", ["admin", "viewer", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
+    ["mark", "✅", "Davomat", ROLES],
+    ["employees", "👥", "Xodimlar", ROLES],
+    ["tabel", "📅", "Oylik tabel", ROLES],
+    ["leaves", "🏖️", "Ta'tillar", ROLES],
+    ["calendar", "🔄", "Smena grafigi", ["admin", "viewer", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
     ["structure", "🏭", "Tuzilma", ["admin"]],
     ["users", "🔑", "Foydalanuvchilar", ["admin"]],
     ["audit", "📜", "Jurnal", ["admin"]],
@@ -156,7 +165,7 @@ function render() {
   if (!S.ready) { root.innerHTML = `<div class="spinner"></div>`; return; }
   if (!S.session || !S.profile) { root.innerHTML = renderLogin(); return; }
   const items = navItems();
-  const roleName = t(ROLE_LABEL[S.profile.role] || "Usta") + (isMuhandis() && S.profile.shift ? " · " + S.profile.shift + " " + t("smena") : "");
+  const roleName = t(ROLE_LABEL[S.profile.role] || "Usta") + (SHIFT_ROLES.includes(S.profile.role) && S.profile.shift ? " · " + S.profile.shift + " " + t("smena") : "");
   const qn = queue().length;
   const mobileItems = items.slice(0, 4);
   root.innerHTML = `
@@ -267,7 +276,7 @@ async function afterLogin() {
     if (!S.profile.active) { toast(t("Hisobingiz o'chirilgan")); await sb.auth.signOut(); return; }
     await loadBase();
     const saved = lsGet("dv_view");
-    S.view = navItems().some(n => n[0] === saved) ? saved : (isStaff() ? "dash" : "mark");
+    S.view = navItems().some(n => n[0] === saved) ? saved : (isStaff() || myRole() === "bolinma_boshligi" ? "dash" : "mark");
     S.ready = true; render(); loadView(); flushQueue();
   } catch (e) {
     S.ready = true; S.profile = null; render();
@@ -275,13 +284,15 @@ async function afterLogin() {
   }
 }
 async function loadBase() {
-  const [reasons, deps, secs, emps, profs] = await Promise.all([
+  const [reasons, deps, secs, emps, profs, psecs] = await Promise.all([
     q(sb.from("reasons").select("*").order("sort")),
     q(sb.from("departments").select("*").order("sort").order("name")),
     q(sb.from("sections").select("*").order("name")),
     fetchAll(() => sb.from("employees").select("*").order("full_name")),
-    q(sb.from("profiles").select("*").order("full_name"))
+    q(sb.from("profiles").select("*").order("full_name")),
+    isAdmin() ? q(sb.from("profile_sections").select("*")).catch(() => []) : Promise.resolve([])
   ]);
+  S.profSecs = psecs || [];
   S.reasons = reasons; S.reasonMap = Object.fromEntries(reasons.map(r => [r.code, r]));
   S.departments = deps; S.sections = secs; S.employees = emps; S.profiles = profs;
   const mySecs = visibleSections();
@@ -289,7 +300,7 @@ async function loadBase() {
 }
 function muhandisDept(id) { const d = S.departments.find(x => x.id === id); return !!(d && d.muhandis_belgilaydi); }
 function visibleSections() {
-  return S.sections.filter(s => s.active && (isStaff() || (isMuhandis() ? muhandisDept(s.department_id) : s.usta_id === S.profile.id)))
+  return S.sections.filter(s => s.active && (isStaff() || isAssigned() || (isMuhandis() ? muhandisDept(s.department_id) : s.usta_id === S.profile.id)))
     .sort((a, b) => secLabel(a).localeCompare(secLabel(b)));
 }
 
@@ -350,7 +361,7 @@ async function loadDay() {
   S.day.loading = false; rerenderView();
 }
 function dayReadonly() {
-  if (S.profile.role === "viewer") return true;
+  if (isReadOnlyRole()) return true;
   if (isAdmin()) return false;
   if (isMuhandis() && !(S.day.myDuty === "kunduzgi" || S.day.myDuty === "tungi")) return true;
   if (S.day.report && S.day.report.status === "approved") return true;
@@ -384,9 +395,9 @@ function renderMark() {
   const rep = S.day.report;
   const repBar = rep && rep.status === "approved"
     ? `<div class="status-bar" style="background:var(--ok-soft);color:var(--ok)">${t("Tasdiqlangan")}${profName(rep.approved_by) ? " — " + esc(profName(rep.approved_by)) : ""}
-        ${isAdmin() ? `<button class="btn sm" onclick="A.approve(false)">${t("Tasdiqni bekor qilish")}</button>` : ""}</div>`
+        ${canApprove() ? `<button class="btn sm" onclick="A.approve(false)">${t("Tasdiqni bekor qilish")}</button>` : ""}</div>`
     : rep ? `<div class="status-bar" style="background:var(--brand-soft);color:var(--brand-2)">${t("Topshirilgan")} ${rep.submitted_at ? new Date(rep.submitted_at).toLocaleTimeString(S.lang, { hour: "2-digit", minute: "2-digit" }) : ""}
-        ${isAdmin() ? `<button class="btn sm ok" onclick="A.approve(true)">✓ ${t("Tasdiqlash")}</button>` : ""}</div>`
+        ${canApprove() ? `<button class="btn sm ok" onclick="A.approve(true)">✓ ${t("Tasdiqlash")}</button>` : ""}</div>`
       : `<div class="status-bar" style="background:var(--warn-soft);color:#7a4a00">${t("Hali topshirilmagan")}</div>`;
 
   const list = S.day.loading ? `<div class="spinner"></div>` : !emps.length ? `<div class="empty">${t("Bu uchastkada xodim yo'q")}</div>` :
@@ -752,7 +763,7 @@ async function openEmployee(id, month) {
           <div class="row small" style="gap:6px;margin-bottom:12px">${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip" style="background:${rColor(c)}22;color:${rColor(c)}">${esc(rName(c))}: ${n}</span>`).join("") || `<span class="muted">${t("Ma'lumot yo'q")}</span>`}</div>
           ${lv.length ? `<h3 style="margin-bottom:6px">${t("Ta'tillar")}</h3>${lv.map(l => `<div class="small" style="padding:3px 0"><span class="code" style="background:${rColor(l.reason_code)}">${esc(l.reason_code)}</span> ${disp(l.date_from)} – ${disp(l.date_to)} ${esc(l.note || "")}</div>`).join("")}` : ""}
           <div class="row" style="margin-top:14px">
-            ${S.profile.role !== "viewer" ? `<button class="btn" onclick="A.editLeave(null,${id})">🏖️ ${t("Ta'til / kasallik kiritish")}</button>` : ""}
+            ${canLeaves() ? `<button class="btn" onclick="A.editLeave(null,${id})">🏖️ ${t("Ta'til / kasallik kiritish")}</button>` : ""}
             ${isAdmin() ? `<button class="btn" onclick="A.editEmployee(${id})">✏️ ${t("Tahrirlash")}</button>` : ""}
           </div>
         </div>
@@ -863,7 +874,7 @@ async function loadLeaves() {
 function renderLeaves() {
   const L = S.leaves.list; const td = today();
   const head = `<div class="page-head"><div><h1>${t("Ta'til va kasalliklar")}</h1><div class="sub">${t("Oldindan kiritilgan kunlar ustaning ro'yxatida avtomatik belgilanadi")}</div></div>
-    ${S.profile.role !== "viewer" ? `<button class="btn primary" onclick="A.editLeave(null)">+ ${t("Qo'shish")}</button>` : ""}</div>`;
+    ${canLeaves() ? `<button class="btn primary" onclick="A.editLeave(null)">+ ${t("Qo'shish")}</button>` : ""}</div>`;
   if (!L) return head + `<div class="spinner"></div>`;
   if (!L.length) return head + `<div class="card empty">${t("Hozircha yozuv yo'q")}</div>`;
   return head + `<div class="table-wrap"><table><thead><tr><th>${t("Xodim")}</th><th>${t("Sabab")}</th><th>${t("Muddat")}</th><th>${t("Kun")}</th><th>${t("Izoh")}</th><th></th></tr></thead><tbody>
@@ -872,7 +883,7 @@ function renderLeaves() {
       <td><span class="code" style="background:${rColor(l.reason_code)}">${esc(l.reason_code)}</span> ${esc(rName(l.reason_code))}</td>
       <td>${disp(l.date_from)} – ${disp(l.date_to)} ${now ? `<span class="chip ok">${t("hozir")}</span>` : l.date_to < td ? `<span class="chip grey">${t("tugagan")}</span>` : ""}</td>
       <td>${days}</td><td>${esc(l.note || "")}</td>
-      <td>${S.profile.role !== "viewer" ? `<button class="btn sm danger" onclick="A.deleteLeave(${l.id})">✕</button>` : ""}</td></tr>`; }).join("")}
+      <td>${canLeaves() ? `<button class="btn sm danger" onclick="A.deleteLeave(${l.id})">✕</button>` : ""}</td></tr>`; }).join("")}
   </tbody></table></div>`;
 }
 function editLeave(_id, empId) {
@@ -1040,15 +1051,55 @@ async function deleteRow(table, id) {
 // =====================================================================
 //  FOYDALANUVCHILAR
 // =====================================================================
+function userScope(p) {
+  if (p.role === "admin" || p.role === "viewer" || p.role === "bolim_boshligi") return t("Hamma bo'limlar");
+  if (p.role === "muhandis") return t("Ofis xodimlari, Tarozibonlar (navbatchilik)");
+  const ids = ASSIGN_ROLES.includes(p.role) ? (S.profSecs || []).filter(x => x.profile_id === p.id).map(x => x.section_id) : S.sections.filter(s => s.usta_id === p.id).map(s => s.id);
+  return ids.map(id => esc(secLabel(secById(id)))).join(", ") || "—";
+}
 function renderUsers() {
-  const roleChip = (r, sh) => r === "admin" ? `<span class="chip bad">${t("Administrator")}</span>` : r === "viewer" ? `<span class="chip grey">${t("Kuzatuvchi")}</span>` : r === "muhandis" ? `<span class="chip warn">${t("Muhandis")}${sh ? " · " + esc(sh) : ""}</span>` : `<span class="chip brand">${t("Usta")}</span>`;
-  return `<div class="page-head"><div><h1>${t("Foydalanuvchilar")}</h1><div class="sub">${t("Admin: hammasi. Usta: o'z uchastkasi. Muhandis: navbatchilikdagi ofis xodimlari va tarozibonlar. Kuzatuvchi: faqat ko'rish.")}</div></div>
+  const roleChip = (r, sh) => `<span class="chip ${ROLE_CHIP[r] || "brand"}">${t(ROLE_LABEL[r] || r)}${SHIFT_ROLES.includes(r) && sh ? " · " + esc(sh) : ""}</span>`;
+  return `<div class="page-head"><div><h1>${t("Foydalanuvchilar")}</h1><div class="sub">${t("Har bir rol nimani ko'radi va o'zgartiradi — quyida.")}</div></div>
     <button class="btn primary" onclick="A.newUser()">+ ${t("Foydalanuvchi")}</button></div>
+  <div class="card small muted" style="line-height:1.6">${ROLES.map(r => `<div><b>${t(ROLE_LABEL[r])}</b> — ${t(ROLE_HELP[r])}</div>`).join("")}</div>
   <div class="table-wrap"><table><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("Uchastkalari")}</th><th>${t("Telefon")}</th><th></th></tr></thead><tbody>
   ${S.profiles.map(p => `<tr class="click" onclick="A.editUser('${p.id}')"><td><b>${esc(p.full_name || "—")}</b>${p.active ? "" : ` <span class="chip grey">${t("bloklangan")}</span>`}</td><td class="muted">${esc(p.username)}</td>
-    <td>${roleChip(p.role, p.shift)}</td><td>${p.role === "muhandis" ? t("Ofis xodimlari, Tarozibonlar (navbatchilik)") : S.sections.filter(s => s.usta_id === p.id).map(s => esc(secLabel(s))).join(", ") || "—"}</td><td>${esc(p.phone || "")}</td><td>✏️</td></tr>`).join("")}
+    <td>${roleChip(p.role, p.shift)}</td><td class="small" style="white-space:normal;max-width:440px">${userScope(p)}</td><td>${esc(p.phone || "")}</td><td>✏️</td></tr>`).join("")}
   </tbody></table></div>`;
 }
+const ROLE_HELP = {
+  admin: "hamma narsani boshqaradi",
+  bolim_boshligi: "hamma bo'limlarni ko'radi va hisobot oladi, o'zgartirmaydi",
+  bolinma_boshligi: "biriktirilgan uchastkalarni ko'radi va hisobot oladi, o'zgartirmaydi",
+  smena_ustasi: "biriktirilgan smena va uchastkalarda belgilaydi, topshiradi va tasdiqlaydi",
+  usta: "o'z uchastkasini belgilaydi va topshiradi",
+  muhandis: "navbatchilikda o'zi bilan bir vaqtda ishlayotgan ofis xodimlari va tarozibonlarni belgilaydi",
+  viewer: "hammasini faqat ko'radi"
+};
+// Rol tanlanganda smena va uchastkalar maydonlarini ko'rsatish
+function roleFields(pre) {
+  const r = document.getElementById(pre + "-role").value;
+  document.getElementById(pre + "-shift-f").classList.toggle("hidden", !SHIFT_ROLES.includes(r));
+  document.getElementById(pre + "-secs-f").classList.toggle("hidden", !ASSIGN_ROLES.includes(r));
+}
+// Smena ustasi uchun: smena tanlanganda shu smenaning uchastkalarini belgilab berish
+function pickShiftSecs(pre) {
+  const sh = document.getElementById(pre + "-shift").value;
+  if (!sh || document.getElementById(pre + "-role").value !== "smena_ustasi") return;
+  document.querySelectorAll(`#${pre}-secs-f input[type=checkbox]`).forEach(c => { const s = secById(c.value); c.checked = !!s && new RegExp("^" + sh + " smena").test(s.name); });
+}
+function secPicker(pre, selected) {
+  const sel = new Set(selected || []);
+  const groups = S.departments.map(d => [d, S.sections.filter(s => s.active && s.department_id === d.id).sort((a, b) => a.name.localeCompare(b.name))]).filter(g => g[1].length);
+  return `<div class="field ${pre}-secs" id="${pre}-secs-f"><label>${t("Biriktirilgan uchastkalar")}</label>
+    <div class="secpick">${groups.map(([d, ss]) => `<div class="secpick-g"><div class="secpick-h">${esc(d.name)}</div>${ss.map(s => `<label><input type="checkbox" value="${s.id}"${sel.has(s.id) ? " checked" : ""}> ${esc(s.name)}</label>`).join("")}</div>`).join("")}</div></div>`;
+}
+function pickedSecs(pre) { return [...document.querySelectorAll(`#${pre}-secs-f input:checked`)].map(c => Number(c.value)); }
+async function saveProfSecs(id, role, ids) {
+  await q(sb.from("profile_sections").delete().eq("profile_id", id));
+  if (ASSIGN_ROLES.includes(role) && ids.length) await q(sb.from("profile_sections").insert(ids.map(section_id => ({ profile_id: id, section_id }))));
+}
+function roleOptions(cur) { return ROLES.map(r => `<option value="${r}"${r === cur ? " selected" : ""}>${t(ROLE_LABEL[r])}</option>`).join(""); }
 function genPass() { const a = "abcdefghjkmnpqrstuvwxyz23456789"; let s = ""; const r = crypto.getRandomValues(new Uint32Array(10)); r.forEach(x => s += a[x % a.length]); return s; }
 function newUser() {
   openModal(modalHead(t("Yangi foydalanuvchi")) + `<form onsubmit="event.preventDefault();A.createUser()">
@@ -1056,12 +1107,14 @@ function newUser() {
     <div class="grid g2" style="gap:0 12px">
       <div class="field"><label>${t("Login")} (${t("lotin harflarda")})</label><input class="input" id="us-login" required pattern="[a-zA-Z0-9_.\\-]{3,32}" autocapitalize="none" placeholder="usta_ub1"></div>
       <div class="field"><label>${t("Parol")}</label><input class="input" id="us-pass" required minlength="8" value="${genPass()}"></div>
-      <div class="field"><label>${t("Rol")}</label><select class="input" id="us-role" onchange="document.getElementById('us-shift-f').classList.toggle('hidden', this.value !== 'muhandis')"><option value="usta">${t("Usta")}</option><option value="muhandis">${t("Muhandis")}</option><option value="viewer">${t("Kuzatuvchi")}</option><option value="admin">${t("Administrator")}</option></select></div>
+      <div class="field"><label>${t("Rol")}</label><select class="input" id="us-role" onchange="A.roleFields('us');A.pickShiftSecs('us')">${roleOptions("usta")}</select></div>
       <div class="field"><label>${t("Telefon")}</label><input class="input" id="us-phone" maxlength="30"></div>
-      <div class="field hidden" id="us-shift-f"><label>${t("Muhandis smenasi")}</label><select class="input" id="us-shift"><option>A</option><option>B</option><option>D</option></select></div>
+      <div class="field hidden" id="us-shift-f"><label>${t("Smena")}</label><select class="input" id="us-shift" onchange="A.pickShiftSecs('us')"><option>A</option><option>B</option><option>D</option></select></div>
     </div>
+    ${secPicker("us", [])}
     <div class="muted small" style="margin-bottom:12px">${t("Login va parolni foydalanuvchiga shaxsan bering. Parolni keyin o'zgartirish mumkin.")}</div>
     <button class="btn primary block" id="us-btn">${t("Yaratish")}</button></form>`);
+  roleFields("us");
 }
 async function callAdmin(body) {
   const { data, error } = await sb.functions.invoke("admin-users", { body });
@@ -1079,8 +1132,14 @@ async function createUser() {
   const btn = document.getElementById("us-btn"); btn.disabled = true;
   try {
     const role = g("us-role");
-    const res = await callAdmin({ action: "create", username: g("us-login").toLowerCase(), password: g("us-pass"), full_name: g("us-name"), role: role === "muhandis" ? "usta" : role, phone: g("us-phone") });
-    if (role === "muhandis" && res && res.id) await q(sb.from("profiles").update({ role: "muhandis", shift: g("us-shift") }).eq("id", res.id));
+    const secs = pickedSecs("us");
+    if (ASSIGN_ROLES.includes(role) && !secs.length) { btn.disabled = false; toast(t("Kamida bitta uchastkani belgilang")); return; }
+    // admin-users funksiyasi faqat admin/usta/viewer yaratadi — qolganlari usta sifatida yaratilib, keyin rol beriladi
+    const res = await callAdmin({ action: "create", username: g("us-login").toLowerCase(), password: g("us-pass"), full_name: g("us-name"), role: ["admin", "usta", "viewer"].includes(role) ? role : "usta", phone: g("us-phone") });
+    if (res && res.id) {
+      if (!["admin", "usta", "viewer"].includes(role)) await q(sb.from("profiles").update({ role, shift: SHIFT_ROLES.includes(role) ? g("us-shift") : null }).eq("id", res.id));
+      if (ASSIGN_ROLES.includes(role)) await saveProfSecs(res.id, role, secs);
+    }
     const login = g("us-login").toLowerCase(), pass = g("us-pass");
     await loadBase(); rerenderView();
     openModal(modalHead("✅ " + t("Foydalanuvchi yaratildi")) + `<div class="card" style="background:#f5f7f6"><div>${t("Login")}: <b>${esc(login)}</b></div><div>${t("Parol")}: <b>${esc(pass)}</b></div></div>
@@ -1093,20 +1152,33 @@ function editUser(id) {
   openModal(modalHead(esc(p.full_name || p.username), esc(p.username)) + `<form onsubmit="event.preventDefault();A.saveUser('${id}')">
     <div class="field"><label>${t("F.I.Sh.")}</label><input class="input" id="eu-name" value="${esc(p.full_name)}" maxlength="80"></div>
     <div class="grid g2" style="gap:0 12px">
-      <div class="field"><label>${t("Rol")}</label><select class="input" id="eu-role" ${self ? "disabled" : ""}>${["usta", "muhandis", "viewer", "admin"].map(r => `<option value="${r}"${r === p.role ? " selected" : ""}>${t(ROLE_LABEL[r])}</option>`).join("")}</select></div>
-      <div class="field"><label>${t("Muhandis smenasi")}</label><select class="input" id="eu-shift" ${self ? "disabled" : ""}><option value="">—</option>${["A", "B", "D"].map(x => `<option${x === p.shift ? " selected" : ""}>${x}</option>`).join("")}</select></div>
+      <div class="field"><label>${t("Rol")}</label><select class="input" id="eu-role" ${self ? "disabled" : ""} onchange="A.roleFields('eu')">${roleOptions(p.role)}</select></div>
       <div class="field"><label>${t("Telefon")}</label><input class="input" id="eu-phone" value="${esc(p.phone || "")}" maxlength="30"></div>
+      <div class="field" id="eu-shift-f"><label>${t("Smena")}</label><select class="input" id="eu-shift" ${self ? "disabled" : ""} onchange="A.pickShiftSecs('eu')"><option value="">—</option>${["A", "B", "D"].map(x => `<option${x === p.shift ? " selected" : ""}>${x}</option>`).join("")}</select></div>
     </div>
+    ${self ? `<div class="hidden" id="eu-secs-f"></div>` : secPicker("eu", (S.profSecs || []).filter(x => x.profile_id === p.id).map(x => x.section_id))}
     <label class="row" style="margin-bottom:14px"><input type="checkbox" id="eu-active"${p.active ? " checked" : ""} ${self ? "disabled" : ""}> ${t("Faol (tizimga kira oladi)")}</label>
     <button class="btn primary block">${t("Saqlash")}</button></form>
     <hr style="border:none;border-top:1px solid var(--line);margin:16px 0">
     <div class="field"><label>${t("Yangi parol")}</label><div class="row"><input class="input" id="eu-pass" style="flex:1" value="${genPass()}" minlength="8"><button class="btn" onclick="A.resetPass('${id}')">${t("Parolni o'zgartirish")}</button></div></div>
     ${!self ? `<button class="btn danger block" onclick="A.deleteUser('${id}')">${t("Foydalanuvchini o'chirish")}</button>` : ""}`);
+  roleFields("eu");
 }
 async function saveUser(id) {
   const row = { full_name: document.getElementById("eu-name").value.trim(), phone: document.getElementById("eu-phone").value.trim() || null };
-  if (id !== S.profile.id) { row.role = document.getElementById("eu-role").value; row.active = document.getElementById("eu-active").checked; row.shift = row.role === "muhandis" ? (document.getElementById("eu-shift").value || null) : null; if (row.role === "muhandis" && !row.shift) { toast(t("Muhandis uchun smenani tanlang")); return; } }
-  try { await q(sb.from("profiles").update(row).eq("id", id)); await loadBase(); closeModal(); rerenderView(); toast("✅ " + t("Saqlandi")); }
+  const other = id !== S.profile.id; let secs = [];
+  if (other) {
+    row.role = document.getElementById("eu-role").value; row.active = document.getElementById("eu-active").checked;
+    row.shift = SHIFT_ROLES.includes(row.role) ? (document.getElementById("eu-shift").value || null) : null;
+    if (SHIFT_ROLES.includes(row.role) && !row.shift) { toast(t("Smenani tanlang")); return; }
+    secs = pickedSecs("eu");
+    if (ASSIGN_ROLES.includes(row.role) && !secs.length) { toast(t("Kamida bitta uchastkani belgilang")); return; }
+  }
+  try {
+    await q(sb.from("profiles").update(row).eq("id", id));
+    if (other) await saveProfSecs(id, row.role, secs);
+    await loadBase(); closeModal(); rerenderView(); toast("✅ " + t("Saqlandi"));
+  }
   catch (e) { toast(errMsg(e)); }
 }
 async function resetPass(id) {
@@ -1299,7 +1371,7 @@ async function runImport() {
 // =====================================================================
 window.A = {
   go, setLang, login, logout, openMenu, closeModal, flushQueue,
-  setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
+  roleFields, pickShiftSecs, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,

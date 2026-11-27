@@ -33,6 +33,8 @@ Fayllarni tartib bilan ishga tushiring:
 3. Xodimlar ro'yxati: Excel'dan import qilinadi (ilovada **Xodimlar → Excel'dan import**) yoki alohida SQL fayl orqali. Shaxsiy ma'lumotli faylni repozitoriyga qo'ymang.
 4. `supabase/04_smena_uchastkalar.sql`: bo'limlarni smenalar bo'yicha uchastkalarga bo'lish (A/B/D, A/B, C).
 5. `supabase/05_keyingi_oy_grafigi.sql`: har oy oxirida keyingi oy smena grafigini avtomatik tuzish.
+6. `supabase/06_muhandis.sql`: navbatchi muhandis roli (A/B/D).
+7. `supabase/07_rollar.sql`: Bo'lim boshlig'i, Bo'linma boshlig'i, Smena ustasi rollari.
 
 ### 2. Birinchi admin
 **Authentication → Users → Add user → Create new user** ga o'ting:
@@ -68,5 +70,7 @@ supabase/01_schema.sql                                — baza
 supabase/02_telegram.sql                              — Telegram
 supabase/04_smena_uchastkalar.sql                     — smena uchastkalari
 supabase/05_keyingi_oy_grafigi.sql                    — keyingi oy grafigi
+supabase/06_muhandis.sql                              — navbatchi muhandis roli
+supabase/07_rollar.sql                                — rahbar rollari
 supabase/functions/admin-users/index.ts               — foydalanuvchilarni boshqarish
 ```
