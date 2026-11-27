@@ -311,7 +311,7 @@ function dayReadonly() {
 }
 function isWorkingToday(e) {
   const cal = S.day.calendar || {};
-  if (!Object.keys(cal).length || e.shift === "K") return true;
+  if (!Object.keys(cal).length || e.shift === "K" || e.shift === "C") return true;
   return cal[e.shift] ? cal[e.shift] !== "dam" : true;
 }
 function renderMark() {
@@ -567,7 +567,7 @@ function renderEmployees() {
   <div class="card"><div class="row">
     <input class="input" style="flex:1;min-width:180px" placeholder="🔍 ${t("Ism, tabel yoki lavozim")}" value="${esc(S.emp.q)}" oninput="A.empFilter('q',this.value)">
     <select class="input" style="width:auto" onchange="A.empFilter('section',this.value)"><option value="">${t("Barcha uchastkalar")}</option>${secs.map(s => `<option value="${s.id}"${String(s.id) === S.emp.section ? " selected" : ""}>${esc(secLabel(s))}</option>`).join("")}</select>
-    <select class="input" style="width:auto" onchange="A.empFilter('shift',this.value)"><option value="">${t("Barcha smenalar")}</option>${["A", "B", "D", "K"].map(s => `<option${s === S.emp.shift ? " selected" : ""}>${s}</option>`).join("")}</select>
+    <select class="input" style="width:auto" onchange="A.empFilter('shift',this.value)"><option value="">${t("Barcha smenalar")}</option>${["A", "B", "D", "C"].map(s => `<option${s === S.emp.shift ? " selected" : ""}>${s}</option>`).join("")}</select>
     <select class="input" style="width:auto" onchange="A.empFilter('active',this.value)"><option value="1"${S.emp.active === "1" ? " selected" : ""}>${t("Faol")}</option><option value="0"${S.emp.active === "0" ? " selected" : ""}>${t("Bo'shagan")}</option><option value=""${S.emp.active === "" ? " selected" : ""}>${t("Hammasi")}</option></select>
   </div></div>
   <div id="emp-table">${empTable(list)}</div>`;
@@ -594,7 +594,7 @@ function editEmployee(id) {
       <div class="field"><label>${t("Lavozim")}</label><input class="input" id="ef-pos" value="${esc(e.position || "")}" maxlength="80"></div>
       <div class="field"><label>${t("Telefon")}</label><input class="input" id="ef-phone" value="${esc(e.phone || "")}" maxlength="30" inputmode="tel"></div>
       <div class="field"><label>${t("Uchastka")}</label><select class="input" id="ef-sec"><option value="">—</option>${S.sections.map(s => `<option value="${s.id}"${s.id === e.section_id ? " selected" : ""}>${esc(secLabel(s))}</option>`).join("")}</select></div>
-      <div class="field"><label>${t("Smena")}</label><select class="input" id="ef-shift">${[["A", "A"], ["B", "B"], ["D", "D"], ["K", t("K — smenasiz")]].map(([v, l]) => `<option value="${v}"${v === e.shift ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="field"><label>${t("Smena")}</label><select class="input" id="ef-shift">${[["A", "A"], ["B", "B"], ["D", "D"], ["C", t("C — 1 smenali (kunduzgi)")]].map(([v, l]) => `<option value="${v}"${v === e.shift ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="field"><label>${t("Ishga kirgan sana")}</label><input class="input" type="date" id="ef-hire" value="${esc(e.hire_date || "")}"></div>
       <div class="field"><label>${t("Tug'ilgan sana")}</label><input class="input" type="date" id="ef-birth" value="${esc(e.birth_date || "")}"></div>
     </div>
@@ -1190,7 +1190,7 @@ async function runImport() {
       if (!S.sections.some(s => s.name === r.section && s.department_id === dep.id)) { const s = await q(sb.from("sections").insert({ name: r.section, department_id: dep.id }).select().single()); S.sections.push(s); }
     }
     const payload = rows.map(r => { const dep = S.departments.find(x => x.name === (r.dept || "Umumiy")); const sec = dep && S.sections.find(s => s.name === r.section && s.department_id === dep.id);
-      return { tabel: r.tabel, full_name: r.full_name, position: r.position || null, phone: r.phone || null, section_id: sec ? sec.id : null, shift: ["A", "B", "D", "K"].includes(r.shift) ? r.shift : "A", active: true }; });
+      return { tabel: r.tabel, full_name: r.full_name, position: r.position || null, phone: r.phone || null, section_id: sec ? sec.id : null, shift: ["A", "B", "D", "C"].includes(String(r.shift).toUpperCase()) ? String(r.shift).toUpperCase() : (String(r.shift).toUpperCase() === "K" ? "C" : "A"), active: true }; });
     for (let i = 0; i < payload.length; i += 200) await q(sb.from("employees").upsert(payload.slice(i, i + 200), { onConflict: "tabel" }));
     await loadBase(); closeModal(); rerenderView(); toast(`✅ ${payload.length} ${t("ta xodim import qilindi")}`, 4000);
   } catch (e) { toast(errMsg(e), 5000); }

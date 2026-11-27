@@ -74,6 +74,7 @@ window.I18N_RU = {
   "Jurnal": "Журнал",
   "K = kunduzgi, T = tungi, D = dam. Masalan: KKTTDD — 2 kun kunduzgi, 2 kun tungi, 2 kun dam.": "K = день, T = ночь, D = выходной. Пример: KKTTDD — 2 дня день, 2 ночи, 2 выходных.",
   "K — smenasiz": "K — без смены",
+  "C — 1 smenali (kunduzgi)": "C — односменный (дневной)",
   "Kartochka": "Карточка",
   "Katakni bosib o'zgartiring": "Нажмите на ячейку, чтобы изменить",
   "Kechikdi": "Опоздал",
