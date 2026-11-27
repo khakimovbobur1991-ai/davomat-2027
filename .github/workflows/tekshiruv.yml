@@ -1,0 +1,44 @@
+# Har push va pull request'da avtomatik tekshiruv:
+#  - ilova fayllari (sintaksis, tarjimalar, tugmalar)
+#  - SQL fayllar toza bazada 01→12 tartibda ishlaydimi, huquqlar (RLS) to'g'rimi
+# Natija: GitHub → repo → Actions bo'limida. Saytning ishlashiga ta'sir qilmaydi.
+name: Tekshiruv
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ilova:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ilova fayllarini tekshirish
+        run: node tests/check_js.js
+
+  baza:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: SQL fayllar va huquqlar testi
+        run: bash tests/run_sql_tests.sh
