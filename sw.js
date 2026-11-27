@@ -1,6 +1,6 @@
 // Oflayn ishlash uchun: ilova fayllari keshda saqlanadi. Supabase so'rovlari keshlanmaydi.
-const CACHE = "davomat-v8";
-const SHELL = ["./", "./index.html", "./styles.css", "./config.js", "./i18n.js", "./js/core.js", "./js/kirish.js", "./js/davomat.js", "./js/bosh.js", "./js/xodimlar.js", "./js/tabel.js", "./js/tatil_grafik.js", "./js/tuzilma.js", "./js/sozlamalar.js", "./js/main.js", "./icon.svg", "./manifest.webmanifest",
+const CACHE = "davomat-v14";
+const SHELL = ["./", "./index.html", "./styles.css", "./config.js", "./i18n.js", "./js/core.js", "./js/kirish.js", "./js/davomat.js", "./js/bosh.js", "./js/xodimlar.js", "./js/tabel.js", "./js/hisobot.js", "./js/tatil_grafik.js", "./js/tuzilma.js", "./js/sozlamalar.js", "./js/main.js", "./icon.svg", "./img/elektrokara.webp", "./manifest.webmanifest",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting()));

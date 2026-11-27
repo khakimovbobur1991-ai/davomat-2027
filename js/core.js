@@ -18,6 +18,7 @@ const S = {
   tabel: { month: today().slice(0, 7), dept: "", section: "", data: null },
   leaves: { list: null },
   cal: { month: today().slice(0, 7), data: null },
+  rep: { preset: "month", from: today().slice(0, 7) + "-01", to: today(), dept: "", section: "", shift: "", tab: "summary", q: "", data: null },
   audit: { list: null },
   settings: null,
   online: navigator.onLine
@@ -205,6 +206,7 @@ const ICONS = {
   users: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M18.5 4.5L21 7"/>',
   audit: '<path d="M7 3.5h8l4 4v13H7z"/><path d="M15 3.5v4h4M10 12h6M10 15.5h6"/><path d="M4 7v13.5h3"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  reports: '<path d="M4 20h16"/><rect x="5.5" y="11" width="3.2" height="7" rx=".6"/><rect x="10.4" y="6" width="3.2" height="12" rx=".6"/><rect x="15.3" y="13.5" width="3.2" height="4.5" rx=".6"/><path d="M12 2.8l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
 };
 function icon(k) { return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS[{ ready: "mark" }[k]] || ""}</svg>`; }
@@ -219,6 +221,7 @@ function navItems() {
     ["mark", "✅", "Davomat", WORK_ROLES],
     ["employees", "👥", "Xodimlar", WORK_ROLES],
     ["tabel", "📅", "Oylik tabel", [...WORK_ROLES, "tabelchi"]],
+    ["reports", "🏆", "Hisobotlar", REPORT_ROLES],
     ["leaves", "🏖️", "Ta'tillar", WORK_ROLES],
     ["calendar", "🔄", "Smena grafigi", [...WORK_ROLES, "tabelchi", "viewer"]],
     ["structure", "🏭", "Tuzilma", ["admin"]],
@@ -341,6 +344,7 @@ function renderView() {
     case "tabel": return renderTabel();
     case "leaves": return renderLeaves();
     case "calendar": return renderCalendar();
+    case "reports": return renderReports();
     case "structure": return renderStructure();
     case "users": return renderUsers();
     case "audit": return renderAudit();
@@ -356,6 +360,7 @@ function loadView() {
     case "tabel": return loadTabel();
     case "leaves": return loadLeaves();
     case "calendar": return loadCalendar();
+    case "reports": { if (S.rep.preset) { const [a, b] = repPresetRange(S.rep.preset); S.rep.from = a; S.rep.to = b; } return loadReports(); }
     case "audit": return loadAudit();
     case "settings": return loadSettings();
   }

@@ -10,6 +10,7 @@ window.A = {
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,
+  repPreset, repRange, repFilter, repTab, repSearch, exportReport,
   editLeave, saveLeave, deleteLeave,
   calMonth, calCycle, patternForm, applyPattern, buildNextMonth, publishCalendar,
   editDept, saveDept, editSection, saveSection, deleteRow,

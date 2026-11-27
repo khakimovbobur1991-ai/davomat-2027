@@ -7,7 +7,8 @@
 function renderLogin() {
   return `<div class="login-wrap">
     <div class="login-art">
-      <div class="brand">${LOGO}Davomat 2027</div>
+      <div class="brand">${LOGO}Davomat 2027<span class="org">1-Ta'minot</span></div>
+      <figure class="ek"><img src="img/elektrokara.webp" alt="${t("Elektrokara")}" width="1070" height="686" decoding="async"><figcaption>1-Ta'minot · ${t("elektrokara parki")}</figcaption></figure>
       <div><h1>${t("Har bir smena bir qarashda")}</h1><p>${t("Ustalar o'z uchastkasini belgilaydi, rahbariyat butun korxona holatini real vaqtda ko'radi.")}</p></div>
       <div class="stripe"></div>
     </div>
@@ -63,8 +64,8 @@ async function afterLogin() {
   }
 }
 // ---------- Admin uchun tizim holati: SQL fayllar, zaxira nusxa, parol so'rovlari
-const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13"];
-const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql" };
+const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14"];
+const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql", "14": "14_davr_hisobot_reyting.sql" };
 const BACKUP_DAYS = 30;
 async function adminHealth() {
   if (!isAdmin()) { S.health = null; return; }

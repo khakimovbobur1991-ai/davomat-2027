@@ -290,3 +290,42 @@ ol.steps li{margin-bottom:6px}
 .tabel .code.hrs{min-width:24px;font-variant-numeric:tabular-nums}
 .tabel .code.hrs.night{box-shadow:inset 0 -3px 0 rgba(15,23,42,.55)}
 .tabel .code.hrs.night.early{box-shadow:inset 0 -3px 0 rgba(15,23,42,.55),0 0 0 2px #fff,0 0 0 3.5px #d97706}
+/* kirish: elektrokara va 1-Ta'minot */
+.login-art .brand .org{margin-left:6px;padding:5px 10px;border:1.5px solid var(--signal);border-radius:4px;color:var(--signal);font:600 14px/1 var(--display);letter-spacing:.06em;text-transform:uppercase}
+.login-art .ek{margin:8px 0 0;align-self:center;width:min(100%,520px);text-align:center;position:relative}
+.login-art .ek img{width:100%;height:auto;display:block;position:relative;z-index:1}
+.login-art .ek figcaption{position:relative;z-index:1;margin-top:6px;color:#7f93a2;font:500 13px/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
+.login-art .brand{position:relative;z-index:1}
+@media (max-width:860px){
+  .login-art{gap:14px!important;padding-bottom:22px!important}
+  .login-art .stripe{display:none}
+  .login-art .ek{width:min(64%,260px);margin:0;align-self:center}
+  .login-art .ek figcaption{position:relative;z-index:1;font-size:10.5px}
+  .login-art h1{font-size:28px!important;max-width:none}
+  .login-art p{display:none}
+  .login-side{padding-top:20px}
+}
+/* hisobotlar va reyting */
+.rep-presets{display:flex;flex-wrap:wrap;gap:6px}
+.rep-presets .btn.on{background:var(--basalt);color:#fff;border-color:var(--basalt)}
+.tabs{display:flex;gap:4px;margin:0 0 14px;border-bottom:2px solid var(--line)}
+.tabs button{background:none;border:0;padding:10px 14px;font:600 14px/1 inherit;color:var(--soft);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button.on{color:var(--ink,#18232E);border-bottom-color:var(--signal)}
+.rating td.rk,.rep-top .rk{font:600 16px/1 var(--display);text-align:center;width:44px}
+.rating tr.top td{background:#fffaeb}
+.rep-top{padding:8px 0;border-bottom:1px solid var(--line-soft);cursor:pointer;flex-wrap:nowrap}
+.rep-top:last-child{border-bottom:0}
+.show-m{display:none}
+@media (max-width:860px){.hide-m{display:none}.show-m{display:inline}.tabs button{flex:1;padding:10px 6px;font-size:13px}}
+@media (max-width:860px){
+  .rep-ctl{padding:12px}
+  .rep-presets{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px;padding:0 12px 2px;scrollbar-width:none}
+  .rep-presets::-webkit-scrollbar{display:none}
+  .rep-presets .btn{flex:0 0 auto}
+  .rep-ctl .row{gap:8px;flex-wrap:wrap}
+  .rep-ctl .row label{display:none}
+  .rep-ctl .row .input{flex:1 1 calc(50% - 8px);width:auto!important;min-width:0}
+  .rep-ctl .row>.btn{flex:1 1 100%}
+}
+.rating td.rp-pct{min-width:110px}
+@media (max-width:860px){.rating td.rp-pct{min-width:0}.rating td,.rating th{padding:8px 6px}.rating td.rk{width:30px}}

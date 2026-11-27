@@ -48,7 +48,7 @@ insert into profile_sections(profile_id, section_id) values
 select vault.create_secret('123:TEST', 'telegram_bot_token');
 
 -- ---------- migratsiyalar jurnali
-select t_ok(array_length(applied_migrations(), 1) = 12, 'migratsiyalar jurnali: 12 ta fayl qayd etilgan');
+select t_ok(array_length(applied_migrations(), 1) = 13, 'migratsiyalar jurnali: 13 ta fayl qayd etilgan');
 
 -- ---------- usta1
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
@@ -141,4 +141,19 @@ select t_ok((select count(*) from net.calls where body->>'text' like '%Yanvar 20
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
 select t_fails($$select public.fill_shift_pattern('A', date '2027-01-01', 'KKTTDD', date '2027-02-01', date '2027-02-02', '3')$$, 'usta grafik kirita olmaydi');
 select t_fails($$insert into shift_calendar(grafik, date, shift, shift_time) values ('3', date '2027-03-01', 'A', 'dam')$$, 'usta grafik jadvaliga yozolmaydi');
+reset role;
+
+-- ---------- 14: davr hisoboti va reyting
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select t_ok((select count(*) from period_report(current_date - 30, current_date + 1)) = 3, 'admin davr hisobotida hamma xodimni ko''radi');
+select t_ok((select present from period_report(current_date - 30, current_date + 1) where employee_id = public.t_emp('T1')) >= 1, 'kelgan kunlar hisoblanadi');
+select t_ok((select hours from period_report(current_date - 30, current_date + 1) where employee_id = public.t_emp('T1')) > 0, 'ishlagan soat hisoblanadi');
+select t_ok((select count(*) from period_daily(current_date - 30, current_date + 1)) >= 1, 'kunma-kun jamlanma');
+select t_fails($$select * from period_report(current_date, current_date - 5)$$, 'teskari davr rad etiladi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select t_ok((select count(*) from period_report(current_date - 30, current_date + 1)) = 2, 'smena ustasi faqat o''z uchastkasini ko''radi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_fails($$select * from period_report(current_date - 30, current_date)$$, 'usta davr hisobotini ko''ra olmaydi');
 reset role;
