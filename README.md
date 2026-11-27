@@ -36,6 +36,7 @@ Fayllarni tartib bilan ishga tushiring:
 6. `supabase/06_muhandis.sql`: navbatchi muhandis roli (A/B/D).
 7. `supabase/07_rollar.sql`: Bo'lim boshlig'i, Bo'linma boshlig'i, Smena ustasi rollari.
 8. `supabase/08_tabelchi_kuzatuvchi.sql`: Tabelchi roli, Kuzatuvchi faqat tasdiqlangan davomatni ko'radi.
+9. `supabase/09_taqdirlash_uniforma.sql`: xodimlarni taqdirlash va uniforma berilishi.
 
 ### 2. Birinchi admin
 **Authentication → Users → Add user → Create new user** ga o'ting:
@@ -74,5 +75,6 @@ supabase/05_keyingi_oy_grafigi.sql                    — keyingi oy grafigi
 supabase/06_muhandis.sql                              — navbatchi muhandis roli
 supabase/07_rollar.sql                                — rahbar rollari
 supabase/08_tabelchi_kuzatuvchi.sql                   — tabelchi, kuzatuvchi
+supabase/09_taqdirlash_uniforma.sql                   — taqdirlash, uniforma
 supabase/functions/admin-users/index.ts               — foydalanuvchilarni boshqarish
 ```

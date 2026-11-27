@@ -15,7 +15,7 @@ const S = {
   reasons: [], reasonMap: {}, departments: [], sections: [], employees: [], profiles: [],
   day: { rows: {}, original: {}, leaves: {}, report: null, loading: false, dirty: false },
   dash: { date: today(), data: null },
-  emp: { q: "", section: "", shift: "", active: "1" },
+  emp: { q: "", section: "", shift: "", active: "1", award: "" }, awards: {},
   tabel: { month: today().slice(0, 7), dept: "", section: "", data: null },
   leaves: { list: null },
   cal: { month: today().slice(0, 7), data: null },
@@ -298,10 +298,28 @@ async function loadBase() {
     isAdmin() ? q(sb.from("profile_sections").select("*")).catch(() => []) : Promise.resolve([])
   ]);
   S.profSecs = psecs || [];
+  await loadAwards();
   S.reasons = reasons; S.reasonMap = Object.fromEntries(reasons.map(r => [r.code, r]));
   S.departments = deps; S.sections = secs; S.employees = emps; S.profiles = profs;
   const mySecs = visibleSections();
   if (!S.sectionId || !mySecs.some(s => s.id === S.sectionId)) S.sectionId = mySecs.length ? mySecs[0].id : null;
+}
+// Taqdirlashlar xaritasi: xodim id -> [{award_date, awarded_by, award_type}]
+async function loadAwards() {
+  S.awards = {};
+  if (myRole() === "viewer") return;
+  try {
+    const rows = await fetchAll(() => sb.from("employee_awards").select("employee_id,award_date,awarded_by,award_type").order("award_date", { ascending: false }));
+    rows.forEach(a => (S.awards[a.employee_id] = S.awards[a.employee_id] || []).push(a));
+  } catch (e) { /* jadval hali yaratilmagan bo'lishi mumkin */ }
+}
+const AWARD_BY = { korxona: "Korxona", kasaba: "Kasaba uyushma qo'mitasi" };
+const MEDAL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h3l1.5 5L14 2h3l-2.6 7.2A6 6 0 1 1 9.6 9.2Z" fill="currentColor" opacity=".35"/><circle cx="12" cy="15" r="5.2" fill="currentColor"/><path d="M12 12.2l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 14.3l2-.3Z" fill="#fff"/></svg>`;
+function awardBadge(e, big) {
+  const list = S.awards[e.id]; if (!list || !list.length) return "";
+  const by = new Set(list.map(a => a.awarded_by));
+  const tip = list.map(a => `${disp(a.award_date)} — ${t(AWARD_BY[a.awarded_by])}: ${a.award_type}`).join("\n");
+  return `<span class="award${big ? " big" : ""}" title="${esc(tip)}">${by.has("korxona") ? `<i class="m-k">${MEDAL}</i>` : ""}${by.has("kasaba") ? `<i class="m-u">${MEDAL}</i>` : ""}${list.length > 1 ? `<b>${list.length}</b>` : ""}</span>`;
 }
 function muhandisDept(id) { const d = S.departments.find(x => x.id === id); return !!(d && d.muhandis_belgilaydi); }
 function visibleSections() {
@@ -694,6 +712,7 @@ function filteredEmployees() {
     (f.active === "" || String(e.active ? 1 : 0) === f.active) &&
     (!f.section || String(e.section_id) === f.section) &&
     (!f.shift || e.shift === f.shift) &&
+    (!f.award || (f.award === "1") === !!(S.awards[e.id] && S.awards[e.id].length)) &&
     (!qq || e.full_name.toLowerCase().includes(qq) || e.tabel.toLowerCase().includes(qq) || (e.position || "").toLowerCase().includes(qq)));
 }
 function renderEmployees() {
@@ -706,13 +725,15 @@ function renderEmployees() {
     <select class="input" style="width:auto" onchange="A.empFilter('section',this.value)"><option value="">${t("Barcha uchastkalar")}</option>${secs.map(s => `<option value="${s.id}"${String(s.id) === S.emp.section ? " selected" : ""}>${esc(secLabel(s))}</option>`).join("")}</select>
     <select class="input" style="width:auto" onchange="A.empFilter('shift',this.value)"><option value="">${t("Barcha smenalar")}</option>${["A", "B", "D", "C"].map(s => `<option${s === S.emp.shift ? " selected" : ""}>${s}</option>`).join("")}</select>
     <select class="input" style="width:auto" onchange="A.empFilter('active',this.value)"><option value="1"${S.emp.active === "1" ? " selected" : ""}>${t("Faol")}</option><option value="0"${S.emp.active === "0" ? " selected" : ""}>${t("Bo'shagan")}</option><option value=""${S.emp.active === "" ? " selected" : ""}>${t("Hammasi")}</option></select>
-  </div></div>
+    <select class="input" style="width:auto" onchange="A.empFilter('award',this.value)"><option value="">${t("Taqdirlash: hammasi")}</option><option value="1"${S.emp.award === "1" ? " selected" : ""}>${t("Taqdirlanganlar")}</option><option value="0"${S.emp.award === "0" ? " selected" : ""}>${t("Taqdirlanmaganlar")}</option></select>
+  </div>
+  <div class="small muted" style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap"><span class="award"><i class="m-k">${MEDAL}</i></span> ${t("Korxona tomonidan taqdirlangan")} <span class="award"><i class="m-u">${MEDAL}</i></span> ${t("Kasaba uyushma qo'mitasi tomonidan taqdirlangan")}</div></div>
   <div id="emp-table">${empTable(list)}</div>`;
 }
 function empTable(list) {
   if (!list.length) return `<div class="card empty">${t("Xodim topilmadi")}</div>`;
   return `<div class="table-wrap"><table><thead><tr><th>${t("Tabel")}</th><th>${t("F.I.Sh.")}</th><th>${t("Lavozim")}</th><th>${t("Uchastka")}</th><th>${t("Smena")}</th><th>${t("Telefon")}</th></tr></thead><tbody>
-  ${list.slice(0, 500).map(e => `<tr class="click" onclick="A.openEmployee(${e.id})"><td class="muted">${esc(e.tabel)}</td><td><b>${esc(e.full_name)}</b>${e.active ? "" : ` <span class="chip grey">${t("bo'shagan")}</span>`}</td>
+  ${list.slice(0, 500).map(e => `<tr class="click${S.awards[e.id] ? " awarded" : ""}" onclick="A.openEmployee(${e.id})"><td class="muted">${esc(e.tabel)}</td><td><b>${esc(e.full_name)}</b>${awardBadge(e)}${e.active ? "" : ` <span class="chip grey">${t("bo'shagan")}</span>`}</td>
     <td>${esc(e.position || "")}</td><td>${esc(secLabel(secById(e.section_id)))}</td><td><span class="chip brand">${esc(e.shift)}</span></td><td>${esc(e.phone || "")}</td></tr>`).join("")}
   </tbody></table></div>`;
 }
@@ -768,10 +789,12 @@ async function openEmployee(id, month) {
   try {
     const from = month + "-01", to = month + "-" + String(monthDays(month)).padStart(2, "0");
     const yFrom = month.slice(0, 4) + "-01-01";
-    const [att, yearAtt, lv] = await Promise.all([
+    const [att, yearAtt, lv, aw, un] = await Promise.all([
       q(sb.from("attendance").select("date,status,late_hours,note").eq("employee_id", id).gte("date", from).lte("date", to)),
       q(sb.from("attendance").select("status").eq("employee_id", id).gte("date", yFrom).lte("date", to)),
-      q(sb.from("leaves").select("*").eq("employee_id", id).order("date_from", { ascending: false }).limit(10))
+      q(sb.from("leaves").select("*").eq("employee_id", id).order("date_from", { ascending: false }).limit(10)),
+      myRole() === "viewer" ? [] : q(sb.from("employee_awards").select("*").eq("employee_id", id).order("award_date", { ascending: false })).catch(() => []),
+      myRole() === "viewer" ? [] : q(sb.from("employee_uniforms").select("*").eq("employee_id", id).order("issue_date", { ascending: false })).catch(() => [])
     ]);
     const map = Object.fromEntries(att.map(a => [a.date, a]));
     const cnt = {}; yearAtt.forEach(a => cnt[a.status] = (cnt[a.status] || 0) + 1);
@@ -788,7 +811,7 @@ async function openEmployee(id, month) {
         : `<div class="d"><b>${d}</b></div>`;
     }
     const sec = secById(e.section_id);
-    document.querySelector(".modal").innerHTML = modalHead(esc(e.full_name), `${esc(e.tabel)}${e.position ? " · " + esc(e.position) : ""}`) + `
+    document.querySelector(".modal").innerHTML = modalHead(esc(e.full_name) + awardBadge(e, true), `${esc(e.tabel)}${e.position ? " · " + esc(e.position) : ""}`) + `
       <div class="grid g2">
         <div>
           <div class="row" style="justify-content:space-between;margin-bottom:8px">
@@ -815,13 +838,83 @@ async function openEmployee(id, month) {
           <h3 style="margin-bottom:6px">${t("Yil boshidan")}</h3>
           <div class="row small" style="gap:6px;margin-bottom:12px">${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="chip" style="background:${rColor(c)}22;color:${rColor(c)}">${esc(rName(c))}: ${n}</span>`).join("") || `<span class="muted">${t("Ma'lumot yo'q")}</span>`}</div>
           ${lv.length ? `<h3 style="margin-bottom:6px">${t("Ta'tillar")}</h3>${lv.map(l => `<div class="small" style="padding:3px 0"><span class="code" style="background:${rColor(l.reason_code)}">${esc(l.reason_code)}</span> ${disp(l.date_from)} – ${disp(l.date_to)} ${esc(l.note || "")}</div>`).join("")}` : ""}
-          <div class="row" style="margin-top:14px">
+        </div>
+      </div>
+      ${empExtras(id, aw, un)}
+      <div class="row" style="margin-top:14px">
             ${canLeaves() ? `<button class="btn" onclick="A.editLeave(null,${id})">🏖️ ${t("Ta'til / kasallik kiritish")}</button>` : ""}
             ${isAdmin() ? `<button class="btn" onclick="A.editEmployee(${id})">✏️ ${t("Tahrirlash")}</button>` : ""}
-          </div>
-        </div>
       </div>`;
   } catch (err) { toast(errMsg(err)); }
+}
+
+// ---------------------------------------------------------------- taqdirlash va uniforma
+function empExtras(id, aw, un) {
+  const td = today(), adm = isAdmin();
+  const del = (fn, x) => adm ? `<button class="btn sm danger" title="${t("O'chirish")}" onclick="A.${fn}(${x.id},${id})">✕</button>` : "";
+  return `<div class="grid g2" style="margin-top:16px">
+    <div class="extra">
+      <div class="row" style="justify-content:space-between"><h3>${t("Taqdirlashlar")}</h3>${adm ? `<button class="btn sm" onclick="A.editAward(${id})">+ ${t("Qo'shish")}</button>` : ""}</div>
+      ${aw.length ? aw.map(a => `<div class="extra-row"><span class="award"><i class="${a.awarded_by === "kasaba" ? "m-u" : "m-k"}">${MEDAL}</i></span>
+        <div style="flex:1"><b>${esc(a.award_type)}</b><div class="small muted">${disp(a.award_date)} · ${t(AWARD_BY[a.awarded_by])}${a.order_no ? " · " + t("buyruq") + " № " + esc(a.order_no) : ""}</div>${a.note ? `<div class="small">${esc(a.note)}</div>` : ""}</div>${del("deleteAward", a)}</div>`).join("")
+        : `<div class="small muted">${t("Taqdirlanmagan")}</div>`}
+    </div>
+    <div class="extra">
+      <div class="row" style="justify-content:space-between"><h3>${t("Uniforma")}</h3>${adm ? `<button class="btn sm" onclick="A.editUniform(${id})">+ ${t("Qo'shish")}</button>` : ""}</div>
+      ${un.length ? un.map(u => `<div class="extra-row"><div style="flex:1"><b>${esc(u.item)}</b>${u.size ? ` <span class="chip grey">${esc(u.size)}</span>` : ""}${u.qty > 1 ? ` <span class="small muted">× ${u.qty}</span>` : ""}
+        <div class="small muted">${t("Berilgan")}: ${disp(u.issue_date)}${u.next_date ? ` · ${t("Keyingisi")}: <span style="${u.next_date <= td ? "color:var(--bad);font-weight:600" : ""}">${disp(u.next_date)}</span>` : ""}</div>${u.note ? `<div class="small">${esc(u.note)}</div>` : ""}</div>${del("deleteUniform", u)}</div>`).join("")
+        : `<div class="small muted">${t("Uniforma berilmagan")}</div>`}
+    </div></div>`;
+}
+const AWARD_TYPES = ["Faxriy yorliq", "Tashakkurnoma", "Pul mukofoti", "Esdalik sovg'asi", "Ko'krak nishoni", "Yo'llanma"];
+const UNIFORM_ITEMS = ["Maxsus kiyim (kombinezon)", "Yozgi ish kiyimi", "Qishki kurtka", "Maxsus poyabzal", "Himoya kaskasi", "Qo'lqop", "Himoya ko'zoynagi"];
+function editAward(empId) {
+  const e = empById(empId);
+  openModal(modalHead(t("Taqdirlash qo'shish"), esc(e.full_name)) + `<form onsubmit="event.preventDefault();A.saveAward(${empId})">
+    <div class="grid g2" style="gap:0 12px">
+      <div class="field"><label>${t("Kim tomonidan")}</label><select class="input" id="aw-by"><option value="korxona">${t("Korxona")}</option><option value="kasaba">${t("Kasaba uyushma qo'mitasi")}</option></select></div>
+      <div class="field"><label>${t("Sana")}</label><input class="input" type="date" id="aw-date" value="${today()}" max="${today()}" required></div>
+    </div>
+    <div class="field"><label>${t("Taqdirlash turi")}</label><input class="input" id="aw-type" list="aw-types" required maxlength="120" placeholder="${t("Ro'yxatdan tanlang yoki yozing")}">
+      <datalist id="aw-types">${AWARD_TYPES.map(x => `<option value="${esc(t(x))}">`).join("")}</datalist></div>
+    <div class="field"><label>${t("Buyruq / qaror raqami")}</label><input class="input" id="aw-order" maxlength="40"></div>
+    <div class="field"><label>${t("Izoh")}</label><input class="input" id="aw-note" maxlength="300" placeholder="${t("masalan: yil yakunlari bo'yicha")}"></div>
+    <button class="btn primary block">${t("Saqlash")}</button></form>`);
+}
+async function saveAward(empId) {
+  const g = k => document.getElementById(k).value.trim();
+  const row = { employee_id: empId, awarded_by: g("aw-by"), award_date: g("aw-date"), award_type: g("aw-type"), order_no: g("aw-order") || null, note: g("aw-note") || null };
+  try { await q(sb.from("employee_awards").insert(row)); await loadAwards(); toast("✅ " + t("Saqlandi")); openEmployee(empId); if (S.view === "employees") rerenderView(); }
+  catch (e) { toast(errMsg(e)); }
+}
+async function deleteAward(id, empId) {
+  if (!confirm(t("O'chirilsinmi?"))) return;
+  try { await q(sb.from("employee_awards").delete().eq("id", id)); await loadAwards(); openEmployee(empId); if (S.view === "employees") rerenderView(); } catch (e) { toast(errMsg(e)); }
+}
+function editUniform(empId) {
+  const e = empById(empId);
+  openModal(modalHead(t("Uniforma berilishi"), esc(e.full_name)) + `<form onsubmit="event.preventDefault();A.saveUniform(${empId})">
+    <div class="field"><label>${t("Nima berildi")}</label><input class="input" id="un-item" list="un-items" required maxlength="120" placeholder="${t("Ro'yxatdan tanlang yoki yozing")}">
+      <datalist id="un-items">${UNIFORM_ITEMS.map(x => `<option value="${esc(t(x))}">`).join("")}</datalist></div>
+    <div class="grid g2" style="gap:0 12px">
+      <div class="field"><label>${t("Berilgan sana")}</label><input class="input" type="date" id="un-date" value="${today()}" max="${today()}" required></div>
+      <div class="field"><label>${t("Keyingi berish sanasi")}</label><input class="input" type="date" id="un-next"></div>
+      <div class="field"><label>${t("O'lcham")}</label><input class="input" id="un-size" maxlength="20" placeholder="52-54 / 42"></div>
+      <div class="field"><label>${t("Soni")}</label><input class="input" type="number" id="un-qty" value="1" min="1" max="99"></div>
+    </div>
+    <div class="field"><label>${t("Izoh")}</label><input class="input" id="un-note" maxlength="300"></div>
+    <button class="btn primary block">${t("Saqlash")}</button></form>`);
+}
+async function saveUniform(empId) {
+  const g = k => document.getElementById(k).value.trim();
+  const row = { employee_id: empId, item: g("un-item"), issue_date: g("un-date"), next_date: g("un-next") || null, size: g("un-size") || null, qty: Number(g("un-qty")) || 1, note: g("un-note") || null };
+  if (row.next_date && row.next_date < row.issue_date) { toast(t("Keyingi berish sanasi berilgan sanadan keyin bo'lishi kerak")); return; }
+  try { await q(sb.from("employee_uniforms").insert(row)); toast("✅ " + t("Saqlandi")); openEmployee(empId); }
+  catch (e) { toast(errMsg(e)); }
+}
+async function deleteUniform(id, empId) {
+  if (!confirm(t("O'chirilsinmi?"))) return;
+  try { await q(sb.from("employee_uniforms").delete().eq("id", id)); openEmployee(empId); } catch (e) { toast(errMsg(e)); }
 }
 
 // =====================================================================
@@ -1427,7 +1520,7 @@ async function runImport() {
 // =====================================================================
 window.A = {
   go, setLang, login, logout, openMenu, closeModal, flushQueue,
-  roleFields, pickShiftSecs, readyFilter, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
+  roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,
