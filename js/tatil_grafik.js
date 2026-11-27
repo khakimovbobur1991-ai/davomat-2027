@@ -62,8 +62,11 @@ async function loadCalendar() {
   S.cal.data = null; rerenderView();
   const m = S.cal.month;
   try {
-    const rows = await q(sb.from("shift_calendar").select("*").gte("date", m + "-01").lte("date", m + "-" + String(monthDays(m)).padStart(2, "0")));
+    const [rows, pub] = await Promise.all([
+      q(sb.from("shift_calendar").select("*").gte("date", m + "-01").lte("date", m + "-" + String(monthDays(m)).padStart(2, "0"))),
+      q(sb.rpc("calendar_published_at", { p_month: m + "-01" })).catch(() => null)]);
     S.cal.data = {}; rows.forEach(r => S.cal.data[r.date + "|" + (r.grafik || "3") + "|" + r.shift] = r.shift_time);
+    S.cal.published = pub || null;
   } catch (e) { S.cal.data = {}; toast(errMsg(e)); }
   rerenderView();
 }
@@ -75,14 +78,20 @@ function renderCalendar() {
   const m = S.cal.month, n = monthDays(m);
   const head = `<div class="page-head"><div><h1>${t("Smena grafigi")}</h1><div class="sub">${t("Qaysi smena qaysi kuni ishlashi. Davomat oynasida dam olayotganlar yashiriladi.")}</div></div>
     <div class="row"><button class="btn sm" onclick="A.calMonth(-1)">‹</button><b style="min-width:120px;text-align:center">${monthName(m)}</b><button class="btn sm" onclick="A.calMonth(1)">›</button>
-    ${isAdmin() ? `<button class="btn" onclick="A.buildNextMonth('${shiftMonth(m, 1)}')">${t("Keyingi oy grafigini tuzish")}</button><button class="btn primary" onclick="A.patternForm()">${t("Naqsh bilan to'ldirish")}</button>` : ""}</div></div>`;
+    ${canEditCal() ? `<button class="btn" onclick="A.buildNextMonth('${shiftMonth(m, 1)}')">${t("Keyingi oy grafigini tuzish")}</button><button class="btn primary" onclick="A.patternForm()">${t("Naqsh bilan to'ldirish")}</button>` : ""}</div></div>`;
   if (!S.cal.data) return head + `<div class="spinner"></div>`;
   const days = Array.from({ length: n }, (_, i) => m + "-" + String(i + 1).padStart(2, "0"));
-  return head + `<div class="table-wrap"><table class="tabel"><thead><tr><th class="name" style="min-width:70px">${t("Smena")}</th>${days.map(d => `<th class="${d === today() ? "today" : weekday(d) === 0 ? "we" : ""}">${Number(d.slice(8))}</th>`).join("")}</tr></thead><tbody>
+  const filled = CAL_ROWS.reduce((a, [g, sh]) => a + days.filter(d => S.cal.data[d + "|" + g + "|" + sh]).length, 0), need = CAL_ROWS.length * n;
+  const pubBar = !canEditCal() ? (S.cal.published ? `<div class="card row small" style="justify-content:space-between"><span>✅ <b>${t("Grafik tayyor")}</b></span><span class="muted">${esc(S.cal.published)}</span></div>` : "")
+    : `<div class="card row" style="justify-content:space-between;${filled < need ? "border-color:#efd9a8;background:var(--signal-soft)" : ""}">
+      <span>${filled < need ? `<b>${t("Grafik to'liq emas")}</b> <span class="muted small">${filled}/${need} ${t("katak to'ldirilgan")}</span>`
+        : S.cal.published ? `✅ <b>${t("Grafik e'lon qilingan")}</b> <span class="muted small">${esc(S.cal.published)}</span>` : `<b>${t("Grafik to'liq. Hammaga xabar yuboring.")}</b>`}</span>
+      <button class="btn ${filled < need || S.cal.published ? "" : "primary"}" ${filled < need ? "disabled" : ""} onclick="A.publishCalendar('${m}')">📢 ${t(S.cal.published ? "Qayta xabar yuborish" : "Grafik tayyor — hammaga xabar yuborish")}</button></div>`;
+  return head + pubBar + `<div class="table-wrap"><table class="tabel"><thead><tr><th class="name" style="min-width:70px">${t("Smena")}</th>${days.map(d => `<th class="${d === today() ? "today" : weekday(d) === 0 ? "we" : ""}">${Number(d.slice(8))}</th>`).join("")}</tr></thead><tbody>
     ${CAL_ROWS.map(([g, sh], i) => (i === 0 || CAL_ROWS[i - 1][0] !== g ? `<tr><td class="name" colspan="${days.length + 1}" style="background:#f5f7f6"><b>${t(g === "3" ? "3 smenali grafik (UB, PPS1, Cleaning, Tarozibonlar)" : "2 smenali grafik (UA, PPS2)")}</b></td></tr>` : "") + `<tr><td class="name"><b>${sh}</b> <span class="muted small">${g === "3" ? "3" : "2"}</span></td>${days.map(d => { const v = S.cal.data[d + "|" + g + "|" + sh]; const st = v ? CAL_STYLE[v] : null;
-      return `<td><div class="shiftcell" style="background:${st ? st[1] : "transparent"};color:${st ? st[2] : "#c4cbc7"}" ${isAdmin() ? `onclick="A.calCycle('${d}','${g}','${sh}')"` : ""}>${st ? st[0] : "·"}</div></td>`; }).join("")}</tr>`).join("")}
+      return `<td><div class="shiftcell" style="background:${st ? st[1] : "transparent"};color:${st ? st[2] : "#c4cbc7"}" ${canEditCal() ? `onclick="A.calCycle('${d}','${g}','${sh}')"` : ""}>${st ? st[0] : "·"}</div></td>`; }).join("")}</tr>`).join("")}
   </tbody></table></div>
-  <div class="row small muted" style="margin-top:10px">${SUN} ${t("Kunduzgi")} &nbsp; ${MOON} ${t("Tungi")} &nbsp; — ${t("Dam")} &nbsp; · ${t("belgilanmagan (hamma ko'rinadi)")}${isAdmin() ? " &nbsp; | " + t("Katakni bosib o'zgartiring") : ""}</div>`;
+  <div class="row small muted" style="margin-top:10px">${SUN} ${t("Kunduzgi")} &nbsp; ${MOON} ${t("Tungi")} &nbsp; — ${t("Dam")} &nbsp; · ${t("belgilanmagan (hamma ko'rinadi)")}${canEditCal() ? " &nbsp; | " + t("Katakni bosib o'zgartiring") : ""}</div>`;
 }
 function calMonth(n) { S.cal.month = shiftMonth(S.cal.month, n); loadCalendar(); }
 async function calCycle(d, g, sh) {
@@ -109,6 +118,13 @@ async function buildNextMonth(ym) {
     toast(`✅ ${monthName(ym)}: ${t("grafik tuzildi")} (${n})`, 4000);
     S.cal.month = ym; go("calendar");
   } catch (e) { toast(/continue_shift_calendar|calendar_month_status/.test(e.message) ? t("Avval 05_keyingi_oy_grafigi.sql ni ishga tushiring") : errMsg(e), 6000); }
+}
+async function publishCalendar(ym) {
+  if (!(await ask(`${monthName(ym)}: ${t("grafik tayyor deb e'lon qilinsinmi? Telegram'ni ulagan barcha foydalanuvchilarga xabar boradi.")}`))) return;
+  try {
+    const n = await q(sb.rpc("publish_calendar", { p_month: ym + "-01" }));
+    toast(`📢 ${t("Xabar yuborildi")}: ${n || 0}`, 4000); loadCalendar();
+  } catch (e) { toast(/publish_calendar/.test(e.message) ? t("Avval 13_soat_absentizm_grafik.sql ni ishga tushiring") : errMsg(e), 6000); }
 }
 function patternForm() {
   const m = S.cal.month;

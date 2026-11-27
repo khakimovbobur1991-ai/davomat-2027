@@ -190,14 +190,15 @@ function renderReady() {
     return { sec, r, emps };
   }).filter(g => g.sec && g.emps.length).sort((a, b) => secLabel(a.sec).localeCompare(secLabel(b.sec)));
   if (!groups.length) return head + `<div class="card empty">${t("Bu sana va smena bo'yicha tasdiqlangan davomat yo'q.")}</div>`;
-  let P = 0, L = 0, Ab = 0, N = 0;
-  groups.forEach(g => g.emps.forEach(([e, a]) => { const rs = S.reasonMap[a.status]; N++; if (rs && rs.is_absence) Ab++; else { P++; if (rs && rs.is_late) L++; } }));
+  let P = 0, L = 0, Ab = 0, N = 0, U = 0;
+  groups.forEach(g => g.emps.forEach(([e, a]) => { const rs = S.reasonMap[a.status]; N++; if (rs && rs.is_unplanned) U++; if (rs && rs.is_absence) Ab++; else { P++; if (rs && rs.is_late) L++; } }));
   return head + `<div class="kpis">
       <div class="kpi"><div class="v">${N}</div><div class="l">${t("Jami xodimlar")}</div></div>
       <div class="kpi ok"><div class="v">${P}</div><div class="l">${t("Keldi")}</div></div>
       <div class="kpi warn"><div class="v">${L}</div><div class="l">${t("Kechikdi")}</div></div>
       <div class="kpi bad"><div class="v">${Ab}</div><div class="l">${t("Kelmadi")}</div></div>
       <div class="kpi brand"><div class="v">${pct(P, N)}%</div><div class="l">${t("Davomat")}</div></div>
+      <div class="kpi" title="${t("Absentizm = rejasiz yo'qliklar / (kelganlar + rejasiz yo'qliklar).")}"><div class="v">${pct(U, P + U)}%</div><div class="l">${t("Absentizm")}</div></div>
     </div>
     ${groups.map(g => `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">${esc(secLabel(g.sec))}</h3><span class="chip ok">🔒 ${t("Tasdiqlangan")}</span></div>
       <div class="table-wrap" style="box-shadow:none"><table><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Smena")}</th><th>${t("Holat")}</th></tr></thead><tbody>

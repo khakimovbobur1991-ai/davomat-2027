@@ -48,7 +48,7 @@ insert into profile_sections(profile_id, section_id) values
 select vault.create_secret('123:TEST', 'telegram_bot_token');
 
 -- ---------- migratsiyalar jurnali
-select t_ok(array_length(applied_migrations(), 1) = 11, 'migratsiyalar jurnali: 11 ta fayl qayd etilgan');
+select t_ok(array_length(applied_migrations(), 1) = 12, 'migratsiyalar jurnali: 12 ta fayl qayd etilgan');
 
 -- ---------- usta1
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
@@ -112,4 +112,33 @@ select t_ok((select count(*) from net.calls where body->>'text' like '%Parolni t
             'parol so''rovi adminga Telegram orqali yuborildi');
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
 select t_ok((select count(*) from password_requests) = 1, 'admin parol so''rovlarini ko''radi');
+reset role;
+
+-- ---------- 13: absentizm, smena hisoboti, grafikni muhandis kiritadi
+insert into auth.users(id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-00000000000d', 'muh@davomat.local', '{"full_name":"Muhandis"}');
+update profiles set role = 'muhandis', shift = 'A' where username = 'muh';
+select t_ok((select is_unplanned from reasons where code = 'P') and not (select is_unplanned from reasons where code = 'TO'),
+            'P rejasiz, TO rejali yo''qlik');
+select t_ok(public._abs_pct(1, 9) = '10.0%', 'absentizm = rejasiz / (kelgan + rejasiz)');
+select t_ok((public.shift_end_times()->>'work_hours')::numeric = 11, 'ish kuni 11 soat');
+select t_ok(public._build_daily_report((now() at time zone 'Asia/Tashkent')::date) like '%Absentizm%', 'kunlik hisobotda absentizm bor');
+insert into shift_calendar(grafik, date, shift, shift_time) values
+  ('3', (now() at time zone 'Asia/Tashkent')::date, 'A', 'kunduzgi'), ('3', (now() at time zone 'Asia/Tashkent')::date - 1, 'B', 'tungi')
+  on conflict do nothing;
+select t_ok(public._build_shift_report((now() at time zone 'Asia/Tashkent')::date) like '%Smena hisoboti%', 'smena hisoboti tuziladi');
+select public.send_shift_reports();
+select t_ok((select count(*) from net.calls where body->>'text' like '%Smena hisoboti%') >= 1, 'smena hisoboti Telegram''ga yuborildi');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', false);
+select t_ok(public.fill_shift_pattern('A', date '2027-01-01', 'KKTTDD', date '2027-01-01', date '2027-01-31', '3') = 31, 'muhandis grafik kiritadi');
+select t_fails($$select public.publish_calendar(date '2027-01-01')$$, 'to''liq bo''lmagan grafik e''lon qilinmaydi');
+select public.fill_shift_pattern(s, date '2027-01-01', 'KKTTDD', date '2027-01-01', date '2027-01-31', '3') from unnest(array['B','D']) s;
+select public.fill_shift_pattern(s, date '2027-01-01', 'KTDD', date '2027-01-01', date '2027-01-31', '2') from unnest(array['A','B']) s;
+select t_ok(public.publish_calendar(date '2027-01-01') >= 1, 'grafik e''lon qilindi va xabar yuborildi');
+select t_ok(public.calendar_published_at(date '2027-01-15') is not null, 'e''lon qilingan sana saqlandi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Yanvar 2027%') >= 1, 'grafik xabari yuborildi');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_fails($$select public.fill_shift_pattern('A', date '2027-01-01', 'KKTTDD', date '2027-02-01', date '2027-02-02', '3')$$, 'usta grafik kirita olmaydi');
+select t_fails($$insert into shift_calendar(grafik, date, shift, shift_time) values ('3', date '2027-03-01', 'A', 'dam')$$, 'usta grafik jadvaliga yozolmaydi');
 reset role;

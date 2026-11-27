@@ -46,6 +46,7 @@ function rName(code) { const r = S.reasonMap[code]; return r ? (S.lang === "ru" 
 function rColor(code) { const r = S.reasonMap[code]; return r ? r.color : "#94a3b8"; }
 function isAdmin() { return S.profile && S.profile.role === "admin"; }
 function isMuhandis() { return S.profile && S.profile.role === "muhandis"; }
+function canEditCal() { return ["admin", "muhandis"].includes(S.profile ? S.profile.role : ""); }   // smena grafigini kiritadi
 const ROLE_LABEL = { admin: "Administrator", bolim_boshligi: "Bo'lim boshlig'i", bolinma_boshligi: "Bo'linma boshlig'i", smena_ustasi: "Smena ustasi", usta: "Usta", muhandis: "Muhandis", tabelchi: "Tabelchi", viewer: "Kuzatuvchi" };
 const ROLES = Object.keys(ROLE_LABEL);
 const ROLE_CHIP = { admin: "bad", bolim_boshligi: "ok", bolinma_boshligi: "ok", smena_ustasi: "brand", usta: "brand", muhandis: "warn", tabelchi: "ok", viewer: "grey" };
@@ -219,7 +220,7 @@ function navItems() {
     ["employees", "👥", "Xodimlar", WORK_ROLES],
     ["tabel", "📅", "Oylik tabel", [...WORK_ROLES, "tabelchi"]],
     ["leaves", "🏖️", "Ta'tillar", WORK_ROLES],
-    ["calendar", "🔄", "Smena grafigi", ["admin", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
+    ["calendar", "🔄", "Smena grafigi", [...WORK_ROLES, "tabelchi", "viewer"]],
     ["structure", "🏭", "Tuzilma", ["admin"]],
     ["users", "🔑", "Foydalanuvchilar", ["admin"]],
     ["audit", "📜", "Jurnal", ["admin"]],

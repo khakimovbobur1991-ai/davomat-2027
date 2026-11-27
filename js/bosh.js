@@ -54,12 +54,13 @@ function renderDash() {
   if (!D) return head + `<div class="spinner"></div>`;
   if (D.error) return head + `<div class="card empty">${esc(D.error)}</div>`;
   const sum = D.sum;
-  const tot = sum.reduce((a, s) => ({ emp: a.emp + s.employees, mark: a.mark + s.marked, pres: a.pres + s.present, late: a.late + s.late, abs: a.abs + s.absent, slots: a.slots + s.slots }), { emp: 0, mark: 0, pres: 0, late: 0, abs: 0, slots: 0 });
+  const tot = sum.reduce((a, s) => ({ emp: a.emp + s.employees, mark: a.mark + s.marked, pres: a.pres + s.present, late: a.late + s.late, abs: a.abs + s.absent, slots: a.slots + s.slots, unpl: a.unpl + (s.unplanned || 0) }), { emp: 0, mark: 0, pres: 0, late: 0, abs: 0, slots: 0, unpl: 0 });
+  const absz = (u, p) => u + p ? pct(u, u + p) : 0;   // absentizm: rejasiz / (kelgan + rejasiz)
   const withEmp = sum.filter(s => s.employees > 0);
   const submitted = withEmp.filter(s => s.report_status).length;
   const vac = Math.max(0, tot.slots - tot.emp);
   // bo'limlar bo'yicha
-  const deps = {}; sum.forEach(s => { const k = s.department_name; deps[k] = deps[k] || { emp: 0, mark: 0, pres: 0, abs: 0, late: 0 }; ["emp", "mark", "pres", "abs", "late"].forEach((f, i) => deps[k][f] += [s.employees, s.marked, s.present, s.absent, s.late][i]); });
+  const deps = {}; sum.forEach(s => { const k = s.department_name; deps[k] = deps[k] || { emp: 0, mark: 0, pres: 0, abs: 0, late: 0, unpl: 0 }; ["emp", "mark", "pres", "abs", "late", "unpl"].forEach((f, i) => deps[k][f] += [s.employees, s.marked, s.present, s.absent, s.late, s.unplanned || 0][i]); });
   const rsTotal = D.rs.reduce((a, x) => a + x.cnt, 0);
   return head + `
   <div class="kpis">
@@ -68,6 +69,7 @@ function renderDash() {
     <div class="kpi warn"><div class="v">${tot.late}</div><div class="l">${t("Kechikdi")}</div></div>
     <div class="kpi bad"><div class="v">${tot.abs}</div><div class="l">${t("Kelmadi")}</div></div>
     <div class="kpi brand"><div class="v">${pct(tot.pres, tot.mark)}%</div><div class="l">${t("Davomat")}</div></div>
+    <div class="kpi ${absz(tot.unpl, tot.pres) >= 5 ? "bad" : ""}" title="${t("Absentizm = rejasiz yo'qliklar / (kelganlar + rejasiz yo'qliklar).")}"><div class="v">${absz(tot.unpl, tot.pres)}%</div><div class="l">${t("Absentizm")}</div></div>
     <div class="kpi"><div class="v">${submitted}/${withEmp.length}</div><div class="l">${t("Topshirgan uchastkalar")}</div></div>
     <div class="kpi"><div class="v">${vac}</div><div class="l">${t("Vakant o'rinlar")}</div></div>
     ${boardBar(tot.pres - tot.late, tot.late, tot.abs, tot.emp - tot.mark)}
@@ -85,7 +87,7 @@ function renderDash() {
     <div class="card"><div class="card-head"><h2>${t("Bo'limlar")}</h2></div>
       <div class="bars">${Object.entries(deps).map(([n, d]) => { const p = pct(d.pres, d.mark); return `<div class="b-row"><b>${esc(n)}</b>
         <div><div class="bar"><i style="width:${d.mark ? p : 0}%;background:${pctColor(p)}"></i></div>
-        <div class="muted small" style="margin-top:3px">${d.pres}/${d.mark} · <span style="color:var(--bad)">${t("kelmadi")} ${d.abs}</span> · <span style="color:var(--warn)">${t("kech")} ${d.late}</span>${d.mark < d.emp ? ` · <span style="color:var(--warn)">${d.emp - d.mark} ${t("belgilanmagan")}</span>` : ""}</div></div>
+        <div class="muted small" style="margin-top:3px">${d.pres}/${d.mark} · <span style="color:var(--bad)">${t("kelmadi")} ${d.abs}</span> · <span style="color:var(--warn)">${t("kech")} ${d.late}</span> · ${t("abs.")} ${absz(d.unpl, d.pres)}%${d.mark < d.emp ? ` · <span style="color:var(--warn)">${d.emp - d.mark} ${t("belgilanmagan")}</span>` : ""}</div></div>
         <b style="text-align:right;color:${d.mark ? pctColor(p) : "var(--soft)"}">${d.mark ? p + "%" : "—"}</b></div>`; }).join("") || `<div class="empty">${t("Ma'lumot yo'q")}</div>`}</div>
     </div>
     <div class="card"><div class="card-head"><h2>${t("Kelmaslik sabablari")}</h2><span class="muted small">${monthName(S.dash.date.slice(0, 7))}</span></div>
@@ -95,11 +97,12 @@ function renderDash() {
   </div>
   <div class="card chart"><div class="card-head"><h2>${t("Davomat trendi")}</h2><span class="muted small">${t("oxirgi 30 kun")}</span></div>${trendSvg(D.tr, D.from30, S.dash.date)}</div>
   <div class="card"><div class="card-head"><h2>${t("Uchastkalar")}</h2></div>
-    <div class="table-wrap"><table><thead><tr><th>${t("Uchastka")}</th><th>${t("Usta")}</th><th class="num">${t("Ro'yxat")}</th><th class="num">${t("Keldi")}</th><th class="num">${t("Kechikdi")}</th><th class="num">${t("Kelmadi")}</th><th class="num">%</th><th class="num">${t("Vakant")}</th><th>${t("Holat")}</th></tr></thead>
+    <div class="table-wrap"><table><thead><tr><th>${t("Uchastka")}</th><th>${t("Usta")}</th><th class="num">${t("Ro'yxat")}</th><th class="num">${t("Keldi")}</th><th class="num">${t("Kechikdi")}</th><th class="num">${t("Kelmadi")}</th><th class="num">%</th><th class="num" title="${t("Absentizm (rejasiz yo'qliklar)")}">${t("Abs.")} %</th><th class="num">${t("Vakant")}</th><th>${t("Holat")}</th></tr></thead>
     <tbody>${sum.map(s => { const p = pct(s.present, s.marked); return `<tr class="click" onclick="A.openSectionDay(${s.section_id})">
       <td><b>${esc(s.department_name)}</b> · ${esc(s.section_name)}</td><td>${esc(s.usta_name || "—")}</td>
       <td class="num">${s.employees}</td><td class="num">${s.present}</td><td class="num">${s.late}</td><td class="num">${s.absent}</td>
       <td class="num" style="color:${s.marked ? pctColor(p) : "var(--soft)"};font-weight:700">${s.marked ? p + "%" : "—"}</td>
+      <td class="num" style="${s.unplanned ? "color:var(--bad);font-weight:700" : ""}">${s.marked ? absz(s.unplanned || 0, s.present) + "%" : "—"}</td>
       <td class="num">${Math.max(0, s.slots - s.employees)}</td>
       <td>${s.report_status === "approved" ? `<span class="chip ok">🔒 ${t("Tasdiqlangan")}</span>` : s.report_status ? `<span class="chip brand">${t("Topshirilgan")}</span>` : s.employees ? `<span class="chip warn">${t("Kutilmoqda")}</span>` : `<span class="chip grey">—</span>`}</td></tr>`; }).join("")}</tbody></table></div>
   </div>`;

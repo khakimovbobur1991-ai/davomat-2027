@@ -11,10 +11,10 @@ window.A = {
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,
   editLeave, saveLeave, deleteLeave,
-  calMonth, calCycle, patternForm, applyPattern, buildNextMonth,
+  calMonth, calCycle, patternForm, applyPattern, buildNextMonth, publishCalendar,
   editDept, saveDept, editSection, saveSection, deleteRow,
   newUser, createUser, editUser, saveUser, resetPass, deleteUser,
-  loadAudit, saveSettings, saveToken, findChat, saveTelegram, testReport, updReason, newReason
+  loadAudit, saveSettings, saveToken, findChat, saveTelegram, testReport, testShiftReport, updReason, newReason
 };
 document.documentElement.lang = S.lang;
 window.addEventListener("beforeunload", e => { if (S.view === "mark" && S.day.dirty) { e.preventDefault(); e.returnValue = ""; } });

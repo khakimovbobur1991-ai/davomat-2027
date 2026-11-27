@@ -58,6 +58,7 @@ function renderSettings() {
       <div class="field"><label>${t("Tungi smena tugashi")}</label><input class="input" type="time" id="st-night-end" value="${esc(st.night_end_time || "08:00")}"></div>
     </div>
     <div class="muted small" style="margin:-4px 0 12px">${t("Erta ketganda ishlanmagan soat shu vaqtdan hisoblanadi.")}</div>
+    <div class="field"><label>${t("To'liq ish kuni (soat, tabel uchun)")}</label><input class="input" type="number" min="1" max="24" step="0.5" id="st-work-hours" value="${esc(st.work_hours || 11)}"></div>
     <button class="btn primary" onclick="A.saveSettings()">${t("Saqlash")}</button>
   </div>
   <div class="card"><h2 style="margin-bottom:6px">✈️ Telegram</h2>
@@ -73,12 +74,13 @@ function renderSettings() {
     <div class="field"><label>${t("Guruh chat ID")}</label><div class="row"><input class="input" id="st-chat" style="flex:1" value="${esc(st.telegram_chat_id || "")}"><button class="btn" onclick="A.findChat()">🔍 ${t("Chatni topish")}</button></div><div id="st-chats"></div></div>
     <div class="grid g2" style="gap:0 12px">
       <div class="field"><label>${t("Kunlik hisobot vaqti")}</label><input class="input" type="time" id="st-report" value="${esc(st.report_time || "")}"></div>
+      <div class="field"><label>${t("Smena hisoboti vaqti (tungi + kunduzgi)")}</label><input class="input" type="time" id="st-shift-report" value="${esc(st.shift_report_time || "")}"></div>
       <div class="field"><label>${t("Guruhga eslatma vaqti")}</label><input class="input" type="time" id="st-remind" value="${esc(st.reminder_time || "")}"></div>
       <div class="field"><label>${t("Kunduzgi smena eslatmasi (shaxsan)")}</label><input class="input" type="time" id="st-remind-day" value="${esc(st.remind_day_time || "")}"></div>
       <div class="field"><label>${t("Tungi smena eslatmasi (shaxsan)")}</label><input class="input" type="time" id="st-remind-night" value="${esc(st.remind_night_time || "")}"></div>
     </div>
     <div class="muted small" style="margin:-4px 0 12px">${t("Vaqtni bo'sh qoldirsangiz, o'sha xabar yuborilmaydi.")}</div>
-    <div class="row"><button class="btn primary" onclick="A.saveTelegram()">${t("Saqlash")}</button><button class="btn" onclick="A.testReport()">📨 ${t("Hozir hisobot yuborish")}</button></div>
+    <div class="row"><button class="btn primary" onclick="A.saveTelegram()">${t("Saqlash")}</button><button class="btn" onclick="A.testReport()">📨 ${t("Hozir hisobot yuborish")}</button><button class="btn" onclick="A.testShiftReport()">🔄 ${t("Smena hisobotini yuborish")}</button></div>
   </div>
   </div>
   ${tgLogCard(st)}
@@ -88,12 +90,13 @@ function renderSettings() {
     <button class="btn primary" onclick="A.backupNow()">💾 ${t("Zaxira nusxa olish")}</button>
   </div>
   <div class="card"><h2 style="margin-bottom:12px">🏷️ ${t("Sabab kodlari")}</h2>
-    <div class="table-wrap"><table><thead><tr><th>${t("Kod")}</th><th>${t("Nomi (uz)")}</th><th>${t("Nomi (ru)")}</th><th>${t("Rang")}</th><th>${t("Kelmaganlik")}</th><th>${t("Faol")}</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>${t("Kod")}</th><th>${t("Nomi (uz)")}</th><th>${t("Nomi (ru)")}</th><th>${t("Rang")}</th><th>${t("Kelmaganlik")}</th><th title="${t("Absentizmga kiradi (rejasiz yo'qlik)")}">${t("Rejasiz")}</th><th>${t("Faol")}</th></tr></thead><tbody>
     ${S.reasons.map(r => `<tr><td><span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span></td>
       <td><input class="input" value="${esc(r.name_uz)}" onchange="A.updReason(${jsq(r.code)},'name_uz',this.value)"></td>
       <td><input class="input" value="${esc(r.name_ru)}" onchange="A.updReason(${jsq(r.code)},'name_ru',this.value)"></td>
       <td><input type="color" value="${esc(r.color)}" onchange="A.updReason(${jsq(r.code)},'color',this.value)"></td>
       <td>${r.code === "K" || r.code === "VAQT" ? "—" : `<input type="checkbox"${r.is_absence ? " checked" : ""} onchange="A.updReason(${jsq(r.code)},'is_absence',this.checked)">`}</td>
+      <td>${r.code === "K" || r.code === "VAQT" ? "—" : `<input type="checkbox"${r.is_unplanned ? " checked" : ""} onchange="A.updReason(${jsq(r.code)},'is_unplanned',this.checked)">`}</td>
       <td>${r.code === "K" ? "—" : `<input type="checkbox"${r.active ? " checked" : ""} onchange="A.updReason(${jsq(r.code)},'active',this.checked)">`}</td></tr>`).join("")}
     </tbody></table></div>
     <button class="btn" style="margin-top:10px" onclick="A.newReason()">+ ${t("Yangi kod")}</button>
@@ -145,6 +148,9 @@ async function backupNow() {
 async function saveSettings() {
   try {
     await setSetting("company_name", document.getElementById("st-company").value.trim()); await setSetting("streak_days", document.getElementById("st-streak").value);
+    const wh = Number(document.getElementById("st-work-hours").value);
+    if (!(wh > 0 && wh <= 24)) { toast(t("Ish kuni 1 dan 24 soatgacha bo'lsin")); return; }
+    await setSetting("work_hours", String(wh));
     await setSetting("day_end_time", document.getElementById("st-day-end").value || "20:00"); await setSetting("night_end_time", document.getElementById("st-night-end").value || "08:00");
     S.shiftEnds = null; toast("✅ " + t("Saqlandi"));
   }
@@ -169,6 +175,7 @@ async function saveTelegram() {
   try {
     await setSetting("telegram_chat_id", document.getElementById("st-chat").value.trim());
     await setSetting("report_time", document.getElementById("st-report").value);
+    await setSetting("shift_report_time", document.getElementById("st-shift-report").value);
     await setSetting("reminder_time", document.getElementById("st-remind").value);
     await setSetting("remind_day_time", document.getElementById("st-remind-day").value);
     await setSetting("remind_night_time", document.getElementById("st-remind-night").value);
@@ -186,6 +193,10 @@ async function testReport() {
     if (last && last.ok === false) toast("✕ " + (last.error || "HTTP " + last.status_code), 6000);
     else if (last && last.ok) toast("✅ " + t("Telegram xabarni qabul qildi"));
   } catch (e) { toast(errMsg(e), 4000); }
+}
+async function testShiftReport() {
+  try { const n = await q(sb.rpc("send_shift_reports", { p_date: today() })); toast("🔄 " + t("Smena hisoboti yuborildi") + ": " + (n || 0), 4000); }
+  catch (e) { toast(errMsg(e), 4000); }
 }
 async function updReason(code, field, value) {
   try { await q(sb.from("reasons").update({ [field]: value }).eq("code", code)); S.reasonMap[code][field] = value; toast("✅ " + t("Saqlandi"), 1200); }

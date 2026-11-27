@@ -41,6 +41,7 @@ Fayllarni tartib bilan ishga tushiring:
 10. `supabase/10_telegram_bildirishnomalar.sql`: shaxsiy Telegram bildirishnomalari, yuborish jurnali.
 11. `supabase/11_erta_ketish.sql`: ruxsat bilan ishdan erta ketganlar, smena ustasiga Telegram xabari.
 12. `supabase/12_tizim_yangilanishi.sql`: qaysi SQL fayllar bajarilganini yozib borish, erta ketishdagi ishlanmagan soat, «Parolni unutdim», zaxira nusxa sanasi.
+13. `supabase/13_soat_absentizm_grafik.sql`: oylik tabelda ishlagan soatlar (11 soatlik kun), barcha hisobotlarda absentizm, har kuni 08:40 da tungi va kunduzgi smena hisoboti, smena grafigini muhandislar ham kiritadi, «Grafik tayyor» xabari.
 
 Admin ilovaga kirganda bajarilmagan SQL fayl bo'lsa, ekranning yuqorisida ogohlantirish chiqadi.
 
@@ -97,6 +98,7 @@ supabase/09_taqdirlash_uniforma.sql                   — taqdirlash, uniforma
 supabase/10_telegram_bildirishnomalar.sql             — Telegram bildirishnomalari
 supabase/11_erta_ketish.sql                           — Erta ketish yozuvlari
 supabase/12_tizim_yangilanishi.sql                    — migratsiyalar jurnali, parol so'rovlari va h.k.
+supabase/13_soat_absentizm_grafik.sql                 — ishlagan soat, absentizm, smena hisoboti, grafik e'loni
 tests/                                                — avtomatik testlar
 .github/workflows/tekshiruv.yml                       — GitHub Actions
 supabase/functions/admin-users/index.ts               — foydalanuvchilarni boshqarish
