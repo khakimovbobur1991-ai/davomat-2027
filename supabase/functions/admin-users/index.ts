@@ -18,7 +18,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST kerak" }, 405);
 
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  // Yangi loyihalarda kalit SUPABASE_SECRET_KEYS ichida, eskilarida SUPABASE_SERVICE_ROLE_KEY
+  let key = "";
+  try { key = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default || ""; } catch { /* */ }
+  if (!key) key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
