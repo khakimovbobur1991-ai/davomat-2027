@@ -1,5 +1,5 @@
 // Oflayn ishlash uchun: ilova fayllari keshda saqlanadi. Supabase so'rovlari keshlanmaydi.
-const CACHE = "davomat-v1";
+const CACHE = "davomat-v2";
 const SHELL = ["./", "./index.html", "./styles.css", "./config.js", "./i18n.js", "./app.js", "./icon.svg", "./manifest.webmanifest",
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"];
 self.addEventListener("install", e => {

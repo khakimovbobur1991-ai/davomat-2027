@@ -108,6 +108,23 @@ function modalHead(title, sub) {
   return `<div class="modal-head"><div><h2>${title}</h2>${sub ? `<div class="muted small">${sub}</div>` : ""}</div><button class="x" onclick="A.closeModal()">×</button></div>`;
 }
 
+// ---------------------------------------------------------------- ikonkalar
+const ICONS = {
+  dash: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 4v4h6V4zM4 20h6v-3H4z"/>',
+  mark: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>',
+  employees: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><path d="M15.5 5.6a3 3 0 010 5.8M17.5 14.6c1.6.6 2.7 2.1 3 4.4"/>',
+  tabel: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/>',
+  leaves: '<path d="M12 20V9"/><path d="M4 9a8 5 0 0116 0z"/><path d="M8 20h8"/>',
+  calendar: '<path d="M4 7h16M4 12h16M4 17h16"/><path d="M9 4.5v15M15 4.5v15"/>',
+  structure: '<rect x="9" y="3.5" width="6" height="5" rx="1"/><rect x="3" y="15.5" width="6" height="5" rx="1"/><rect x="15" y="15.5" width="6" height="5" rx="1"/><path d="M12 8.5V12M6 15.5V12h12v3.5"/>',
+  users: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M18.5 4.5L21 7"/>',
+  audit: '<path d="M7 3.5h8l4 4v13H7z"/><path d="M15 3.5v4h4M10 12h6M10 15.5h6"/><path d="M4 7v13.5h3"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
+};
+function icon(k) { return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ""}</svg>`; }
+const LOGO = `<div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`;
+
 // ---------------------------------------------------------------- navigatsiya
 function navItems() {
   const r = S.profile ? S.profile.role : "";
@@ -143,18 +160,18 @@ function render() {
   root.innerHTML = `
   <div class="app">
     <aside class="side">
-      <div class="brand"><div class="logo">✓</div>Davomat 2027</div>
-      ${items.map(([v, ic, l]) => `<button class="nav-item${S.view === v ? " active" : ""}" onclick="A.go('${v}')"><span class="ic">${ic}</span>${t(l)}</button>`).join("")}
+      <div class="brand">${LOGO}Davomat 2027</div>
+      ${items.map(([v, ic, l]) => `<button class="nav-item${S.view === v ? " active" : ""}" onclick="A.go('${v}')"><span class="ic">${icon(v)}</span>${t(l)}</button>`).join("")}
       <div class="spacer"></div>
       <div class="me"><b>${esc(S.profile.full_name || S.profile.username)}</b>${roleName}
         <div class="row" style="margin-top:10px;justify-content:space-between">${langSwitch()}
-        <button class="btn sm" style="background:#1e293b;border-color:#334155;color:#fca5a5" onclick="A.logout()">${t("Chiqish")}</button></div>
+        <button class="btn sm out" onclick="A.logout()">${t("Chiqish")}</button></div>
       </div>
     </aside>
     <div class="main">
       <div class="topbar">
-        <div class="brand"><div class="logo" style="width:28px;height:28px;font-size:14px">✓</div>Davomat</div>
-        <div class="row">${langSwitch()}<button class="btn sm" onclick="A.openMenu()">☰</button></div>
+        <div class="brand">${LOGO.replace('class="logo"', 'class="logo" style="width:28px;height:28px"')}Davomat</div>
+        <div class="row">${langSwitch()}<button class="btn sm" onclick="A.openMenu()" aria-label="${t("Yana")}">${icon("menu")}</button></div>
       </div>
       <div class="content">
         ${!S.online ? `<div class="banner warn">📴 ${t("Internet yo'q. Belgilashlar telefonda saqlanadi va aloqa tiklanganda yuboriladi.")}</div>` : ""}
@@ -163,8 +180,8 @@ function render() {
       </div>
     </div>
     <nav class="bottom-nav">
-      ${mobileItems.map(([v, ic, l]) => `<button class="${S.view === v ? "active" : ""}" onclick="A.go('${v}')"><span class="ic">${ic}</span>${t(l)}</button>`).join("")}
-      ${items.length > 4 ? `<button onclick="A.openMenu()"><span class="ic">☰</span>${t("Yana")}</button>` : ""}
+      ${mobileItems.map(([v, ic, l]) => `<button class="${S.view === v ? "active" : ""}" onclick="A.go('${v}')"><span class="ic">${icon(v)}</span>${t(l)}</button>`).join("")}
+      ${items.length > 4 ? `<button onclick="A.openMenu()"><span class="ic">${icon("menu")}</span>${t("Yana")}</button>` : ""}
     </nav>
   </div>`;
 }
@@ -174,7 +191,7 @@ function openMenu() {
   const items = navItems();
   openModal(modalHead(esc(S.profile.full_name || S.profile.username)) +
     `<div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">${items.map(([v, ic, l]) =>
-      `<button class="btn" style="justify-content:flex-start;padding:12px" onclick="A.go('${v}')">${ic} ${t(l)}</button>`).join("")}</div>
+      `<button class="btn" style="justify-content:flex-start;padding:12px" onclick="A.go('${v}')">${icon(v)} ${t(l)}</button>`).join("")}</div>
      <button class="btn danger block" style="margin-top:14px" onclick="A.logout()">${t("Chiqish")}</button>`);
 }
 
@@ -209,9 +226,14 @@ function loadView() {
 //  KIRISH
 // =====================================================================
 function renderLogin() {
-  return `<div class="login-wrap"><div class="login">
-    <div style="text-align:center;margin-bottom:22px"><div class="logo">✓</div>
-      <h1>Davomat 2027</h1><div class="muted">${t("Xodimlar davomatini hisobga olish tizimi")}</div></div>
+  return `<div class="login-wrap">
+    <div class="login-art">
+      <div class="brand">${LOGO}Davomat 2027</div>
+      <div><h1>${t("Har bir smena bir qarashda")}</h1><p>${t("Ustalar o'z uchastkasini belgilaydi, rahbariyat butun korxona holatini real vaqtda ko'radi.")}</p></div>
+      <div class="stripe"></div>
+    </div>
+    <div class="login-side"><div class="login">
+    <h2>${t("Tizimga kirish")}</h2><div class="muted" style="margin-bottom:20px">${t("Xodimlar davomatini hisobga olish tizimi")}</div>
     <div class="card" style="padding:22px">
       <form onsubmit="event.preventDefault();A.login()">
         <div class="field"><label>${t("Login")}</label><input class="input" id="lg-u" autocomplete="username" autocapitalize="none" required></div>
@@ -220,8 +242,8 @@ function renderLogin() {
         <button class="btn primary block" id="lg-btn" style="padding:12px">${t("Kirish")}</button>
       </form>
     </div>
-    <div style="text-align:center">${langSwitch()}</div>
-  </div></div>`;
+    <div>${langSwitch()}</div>
+  </div></div></div>`;
 }
 async function login() {
   const u = document.getElementById("lg-u").value.trim().toLowerCase();
@@ -333,11 +355,11 @@ function renderMark() {
   const vac = Math.max(0, (sec ? sec.slots : 0) - all.length);
   const rep = S.day.report;
   const repBar = rep && rep.status === "approved"
-    ? `<div class="status-bar" style="background:var(--ok-soft);color:var(--ok)">🔒 ${t("Tasdiqlangan")}${profName(rep.approved_by) ? " — " + esc(profName(rep.approved_by)) : ""}
+    ? `<div class="status-bar" style="background:var(--ok-soft);color:var(--ok)">${t("Tasdiqlangan")}${profName(rep.approved_by) ? " — " + esc(profName(rep.approved_by)) : ""}
         ${isAdmin() ? `<button class="btn sm" onclick="A.approve(false)">${t("Tasdiqni bekor qilish")}</button>` : ""}</div>`
-    : rep ? `<div class="status-bar" style="background:var(--brand-soft);color:#3730a3">📨 ${t("Topshirilgan")} ${rep.submitted_at ? new Date(rep.submitted_at).toLocaleTimeString(S.lang, { hour: "2-digit", minute: "2-digit" }) : ""}
+    : rep ? `<div class="status-bar" style="background:var(--brand-soft);color:var(--brand-2)">${t("Topshirilgan")} ${rep.submitted_at ? new Date(rep.submitted_at).toLocaleTimeString(S.lang, { hour: "2-digit", minute: "2-digit" }) : ""}
         ${isAdmin() ? `<button class="btn sm ok" onclick="A.approve(true)">✓ ${t("Tasdiqlash")}</button>` : ""}</div>`
-      : `<div class="status-bar" style="background:var(--warn-soft);color:#92400e">⏳ ${t("Hali topshirilmagan")}</div>`;
+      : `<div class="status-bar" style="background:var(--warn-soft);color:#7a4a00">${t("Hali topshirilmagan")}</div>`;
 
   const list = S.day.loading ? `<div class="spinner"></div>` : !emps.length ? `<div class="empty">${t("Bu uchastkada xodim yo'q")}</div>` :
     `<div class="emp-list">${emps.map(e => {
@@ -361,8 +383,8 @@ function renderMark() {
       <input type="date" class="input" style="width:auto" value="${S.date}" max="${isAdmin() ? "" : today()}" onchange="A.setDate(this.value)">
       ${secs.length > 1 ? `<select class="input" style="width:auto;min-width:200px" onchange="A.setSection(this.value)">${secs.map(s => `<option value="${s.id}"${s.id === S.sectionId ? " selected" : ""}>${esc(secLabel(s))}</option>`).join("")}</select>` : ""}
       <div class="seg">
-        <button class="${S.shiftTime === "kunduzgi" ? "on" : ""}" onclick="A.setShiftTime('kunduzgi')">☀️ ${t("Kunduzgi")}</button>
-        <button class="${S.shiftTime === "tungi" ? "on" : ""}" onclick="A.setShiftTime('tungi')">🌙 ${t("Tungi")}</button>
+        <button class="${S.shiftTime === "kunduzgi" ? "on" : ""}" onclick="A.setShiftTime('kunduzgi')">${SUN} ${t("Kunduzgi")}</button>
+        <button class="${S.shiftTime === "tungi" ? "on" : ""}" onclick="A.setShiftTime('tungi')">${MOON} ${t("Tungi")}</button>
       </div>
     </div>
   </div>
@@ -374,6 +396,7 @@ function renderMark() {
     <div class="kpi bad"><div class="v">${abs}</div><div class="l">${t("Kelmadi")}</div></div>
     <div class="kpi brand"><div class="v">${pct(pres, marked)}%</div><div class="l">${t("Davomat")}</div></div>
     <div class="kpi"><div class="v">${vac}</div><div class="l">${t("Vakant")}</div></div>
+    ${boardBar(pres - late, late, abs, unmarked)}
   </div>
   <div class="card">
     <div class="card-head">
@@ -386,8 +409,8 @@ function renderMark() {
     ${list}
   </div>
   ${!ro ? `<div class="sticky-actions">
-    <button class="btn primary" onclick="A.saveDay(false)" ${S.day.loading ? "disabled" : ""}>💾 ${t("Saqlash")}</button>
-    ${!(rep && rep.status === "approved") ? `<button class="btn ok" onclick="A.saveDay(true)" ${S.day.loading ? "disabled" : ""}>📨 ${t("Saqlash va topshirish")}</button>` : ""}
+    <button class="btn primary" onclick="A.saveDay(false)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash")}</button>
+    ${!(rep && rep.status === "approved") ? `<button class="btn ok" onclick="A.saveDay(true)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash va topshirish")}</button>` : ""}
   </div>` : ""}`;
 }
 function setDate(v) { if (!v) return; if (!confirmLeave()) return; S.date = v; loadDay(); }
@@ -488,6 +511,12 @@ async function loadDash() {
   } catch (e) { S.dash.data = { error: errMsg(e) }; }
   rerenderView();
 }
+function boardBar(p, l, a, u) {
+  const tot = p + l + a + u; if (!tot) return "";
+  const w = x => (x * 100 / tot).toFixed(2) + "%";
+  return `<div class="board-bar">${p ? `<i style="width:${w(p)};background:#3fae6d"></i>` : ""}${l ? `<i style="width:${w(l)};background:var(--signal)"></i>` : ""}${a ? `<i style="width:${w(a)};background:#e5604f"></i>` : ""}${u ? `<i style="width:${w(u)};background:#4a5d6e"></i>` : ""}</div>
+    <div class="board-legend"><span class="p">${t("O'z vaqtida")} ${p}</span><span class="l">${t("Kechikdi")} ${l}</span><span class="a">${t("Kelmadi")} ${a}</span><span class="u">${t("belgilanmagan")} ${u}</span></div>`;
+}
 function trendSvg(tr, from, to) {
   const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
   const map = Object.fromEntries(tr.map(x => [x.date, x]));
@@ -497,10 +526,10 @@ function trendSvg(tr, from, to) {
   const minV = Math.min(70, ...pts.filter(Boolean).map(p => p.v));
   const Y = v => 8 + (H - 30) * (1 - (v - minV) / (100 - minV || 1));
   const line = pts.filter(Boolean).map(p => `${X(p.i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(" ");
-  const grid = [minV, Math.round((minV + 100) / 2), 100].map(v => `<line x1="${P}" x2="${W - 24}" y1="${Y(v)}" y2="${Y(v)}" stroke="#eef1f7"/><text x="${P - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${v}%</text>`).join("");
-  const labels = days.map((d, i) => i % 5 === 0 || i === days.length - 1 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">${d.slice(8)}.${d.slice(5, 7)}</text>` : "").join("");
-  const dots = pts.filter(Boolean).map(p => `<circle cx="${X(p.i)}" cy="${Y(p.v)}" r="3" fill="#4f46e5"><title>${disp(p.d)}: ${p.v}% (${p.x.present}/${p.x.marked})</title></circle>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid}${labels}${line ? `<polyline points="${line}" fill="none" stroke="#4f46e5" stroke-width="2.5" stroke-linejoin="round"/>` : ""}${dots}</svg>`;
+  const grid = [minV, Math.round((minV + 100) / 2), 100].map(v => `<line x1="${P}" x2="${W - 24}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e7e5"/><text x="${P - 5}" y="${Y(v) + 4}" text-anchor="end" font-size="10" fill="#8d979e">${v}%</text>`).join("");
+  const labels = days.map((d, i) => i % 5 === 0 || i === days.length - 1 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#8d979e">${d.slice(8)}.${d.slice(5, 7)}</text>` : "").join("");
+  const dots = pts.filter(Boolean).map(p => `<circle cx="${X(p.i)}" cy="${Y(p.v)}" r="3" fill="#1d5fa3"><title>${disp(p.d)}: ${p.v}% (${p.x.present}/${p.x.marked})</title></circle>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid}${labels}${line ? `<polyline points="${line}" fill="none" stroke="#1d5fa3" stroke-width="2.5" stroke-linejoin="round"/>` : ""}${dots}</svg>`;
 }
 function renderDash() {
   const D = S.dash.data;
@@ -526,13 +555,14 @@ function renderDash() {
     <div class="kpi brand"><div class="v">${pct(tot.pres, tot.mark)}%</div><div class="l">${t("Davomat")}</div></div>
     <div class="kpi"><div class="v">${submitted}/${withEmp.length}</div><div class="l">${t("Topshirgan uchastkalar")}</div></div>
     <div class="kpi"><div class="v">${vac}</div><div class="l">${t("Vakant o'rinlar")}</div></div>
+    ${boardBar(tot.pres - tot.late, tot.late, tot.abs, tot.emp - tot.mark)}
   </div>
-  ${D.calNext ? `<div class="card row" style="border-color:#fde68a;background:#fffbeb;justify-content:space-between">
-    <span>📅 <b>${t("Keyingi oy smena grafigi hali tuzilmagan")}</b> <span class="muted small">(${monthName(D.calNext)})</span></span>
+  ${D.calNext ? `<div class="card row" style="border-color:#efd9a8;background:var(--signal-soft);justify-content:space-between">
+    <span><b>${t("Keyingi oy smena grafigi hali tuzilmagan")}</b> <span class="muted small">(${monthName(D.calNext)})</span></span>
     <button class="btn primary" onclick="A.buildNextMonth('${D.calNext}')">${t("Grafikni tuzish")}</button></div>` : ""}
-  ${D.st.length ? `<div class="card" style="border-color:#fecaca;background:#fffafa">
-    <div class="card-head"><h2>🚨 ${t("Ketma-ket sababsiz kelmaganlar")}</h2></div>
-    ${D.st.map(x => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid #fee2e2;cursor:pointer" onclick="A.openEmployee(${x.employee_id})">
+  ${D.st.length ? `<div class="card" style="border-color:#ebc3bd;background:#fdf6f5">
+    <div class="card-head"><h2 style="color:var(--bad)">${t("Ketma-ket sababsiz kelmaganlar")}</h2></div>
+    ${D.st.map(x => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid #f3d9d5;cursor:pointer" onclick="A.openEmployee(${x.employee_id})">
       <span><b>${esc(x.full_name)}</b> <span class="muted small">${esc(x.tabel)} · ${esc(x.section_name || "")}</span></span>
       <span class="chip bad">${x.days} ${t("kun")}</span></div>`).join("")}
   </div>` : ""}
@@ -540,7 +570,7 @@ function renderDash() {
     <div class="card"><div class="card-head"><h2>${t("Bo'limlar")}</h2></div>
       <div class="bars">${Object.entries(deps).map(([n, d]) => { const p = pct(d.pres, d.mark); return `<div class="b-row"><b>${esc(n)}</b>
         <div><div class="bar"><i style="width:${d.mark ? p : 0}%;background:${pctColor(p)}"></i></div>
-        <div class="muted small" style="margin-top:3px">${d.pres}/${d.mark} · ❌ ${d.abs} · ⏱ ${d.late}${d.mark < d.emp ? ` · <span style="color:var(--warn)">${d.emp - d.mark} ${t("belgilanmagan")}</span>` : ""}</div></div>
+        <div class="muted small" style="margin-top:3px">${d.pres}/${d.mark} · <span style="color:var(--bad)">${t("kelmadi")} ${d.abs}</span> · <span style="color:var(--warn)">${t("kech")} ${d.late}</span>${d.mark < d.emp ? ` · <span style="color:var(--warn)">${d.emp - d.mark} ${t("belgilanmagan")}</span>` : ""}</div></div>
         <b style="text-align:right;color:${d.mark ? pctColor(p) : "var(--soft)"}">${d.mark ? p + "%" : "—"}</b></div>`; }).join("") || `<div class="empty">${t("Ma'lumot yo'q")}</div>`}</div>
     </div>
     <div class="card"><div class="card-head"><h2>${t("Kelmaslik sabablari")}</h2><span class="muted small">${monthName(S.dash.date.slice(0, 7))}</span></div>
@@ -748,10 +778,10 @@ function renderTabel() {
   if (f.data.error) return head + `<div class="card empty">${esc(f.data.error)}</div>`;
   const mx = tabelMatrix();
   if (!mx.length) return head + `<div class="card empty">${t("Xodim topilmadi")}</div>`;
-  const dayHead = Array.from({ length: n }, (_, i) => { const ds = m + "-" + String(i + 1).padStart(2, "0"); return `<th class="${weekday(ds) === 0 ? "we" : ""}">${i + 1}</th>`; }).join("");
+  const dayHead = Array.from({ length: n }, (_, i) => { const ds = m + "-" + String(i + 1).padStart(2, "0"); return `<th class="${ds === today() ? "today" : weekday(ds) === 0 ? "we" : ""}">${i + 1}</th>`; }).join("");
   return head + `<div class="table-wrap" style="max-height:70vh"><table class="tabel"><thead><tr><th class="name">${t("F.I.Sh.")}</th><th>${t("Tabel")}</th>${dayHead}<th>${t("Ish kuni")}</th><th>⏱</th><th>${t("Kelmagan")}</th></tr></thead><tbody>
   ${mx.map(r => `<tr><td class="name"><a href="javascript:void(0)" onclick="A.openEmployee(${r.e.id},'${m}')" style="color:inherit;text-decoration:none"><b>${esc(r.e.full_name)}</b></a></td><td class="muted">${esc(r.e.tabel)}</td>
-    ${r.days.map((c, i) => { const ds = m + "-" + String(i + 1).padStart(2, "0"); return `<td class="${weekday(ds) === 0 ? "we" : ""}">${c ? `<span class="code" style="background:${rColor(c)}">${c === "K" ? "✓" : c === "VAQT" ? "⏱" : esc(c)}</span>` : ""}</td>`; }).join("")}
+    ${r.days.map((c, i) => { const ds = m + "-" + String(i + 1).padStart(2, "0"); return `<td class="${ds === today() ? "today" : weekday(ds) === 0 ? "we" : ""}">${c ? `<span class="code" style="background:${rColor(c)}">${c === "K" ? "✓" : c === "VAQT" ? "⏱" : esc(c)}</span>` : ""}</td>`; }).join("")}
     <td><b>${r.worked}</b></td><td>${r.c.VAQT || ""}</td><td style="color:var(--bad);font-weight:700">${Object.entries(r.c).filter(([c]) => S.reasonMap[c] && S.reasonMap[c].is_absence).reduce((s, [, v]) => s + v, 0) || ""}</td></tr>`).join("")}
   </tbody></table></div>`;
 }
@@ -859,19 +889,21 @@ async function loadCalendar() {
   rerenderView();
 }
 const CAL_ROWS = [["3", "A"], ["3", "B"], ["3", "D"], ["2", "A"], ["2", "B"]];
-const CAL_STYLE = { kunduzgi: ["☀️", "#fef3c7", "#b45309"], tungi: ["🌙", "#e0e7ff", "#4338ca"], dam: ["—", "#f1f5f9", "#94a3b8"] };
+const SUN = '<svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>';
+const MOON = '<svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M19 14.5A7.5 7.5 0 019.5 5a7.5 7.5 0 109.5 9.5z"/></svg>';
+const CAL_STYLE = { kunduzgi: [SUN, "#fdf3cf", "#8a5a00"], tungi: [MOON, "#dbe4ef", "#22406b"], dam: ["—", "#eef0ef", "#a3aca8"] };
 function renderCalendar() {
   const m = S.cal.month, n = monthDays(m);
   const head = `<div class="page-head"><div><h1>${t("Smena grafigi")}</h1><div class="sub">${t("Qaysi smena qaysi kuni ishlashi. Davomat oynasida dam olayotganlar yashiriladi.")}</div></div>
     <div class="row"><button class="btn sm" onclick="A.calMonth(-1)">‹</button><b style="min-width:120px;text-align:center">${monthName(m)}</b><button class="btn sm" onclick="A.calMonth(1)">›</button>
-    ${isAdmin() ? `<button class="btn" onclick="A.buildNextMonth('${shiftMonth(m, 1)}')">📅 ${t("Keyingi oy grafigini tuzish")}</button><button class="btn primary" onclick="A.patternForm()">🔁 ${t("Naqsh bilan to'ldirish")}</button>` : ""}</div></div>`;
+    ${isAdmin() ? `<button class="btn" onclick="A.buildNextMonth('${shiftMonth(m, 1)}')">${t("Keyingi oy grafigini tuzish")}</button><button class="btn primary" onclick="A.patternForm()">${t("Naqsh bilan to'ldirish")}</button>` : ""}</div></div>`;
   if (!S.cal.data) return head + `<div class="spinner"></div>`;
   const days = Array.from({ length: n }, (_, i) => m + "-" + String(i + 1).padStart(2, "0"));
-  return head + `<div class="table-wrap"><table class="tabel"><thead><tr><th class="name" style="min-width:70px">${t("Smena")}</th>${days.map(d => `<th class="${weekday(d) === 0 ? "we" : ""}">${Number(d.slice(8))}</th>`).join("")}</tr></thead><tbody>
-    ${CAL_ROWS.map(([g, sh], i) => (i === 0 || CAL_ROWS[i - 1][0] !== g ? `<tr><td class="name" colspan="${days.length + 1}" style="background:#f8fafc"><b>${t(g === "3" ? "3 smenali grafik (UB, PPS1, Cleaning, Tarozibonlar)" : "2 smenali grafik (UA, PPS2)")}</b></td></tr>` : "") + `<tr><td class="name"><b>${sh}</b> <span class="muted small">${g === "3" ? "3" : "2"}</span></td>${days.map(d => { const v = S.cal.data[d + "|" + g + "|" + sh]; const st = v ? CAL_STYLE[v] : null;
-      return `<td><div class="shiftcell" style="background:${st ? st[1] : "transparent"};color:${st ? st[2] : "#cbd5e1"}" ${isAdmin() ? `onclick="A.calCycle('${d}','${g}','${sh}')"` : ""}>${st ? st[0] : "·"}</div></td>`; }).join("")}</tr>`).join("")}
+  return head + `<div class="table-wrap"><table class="tabel"><thead><tr><th class="name" style="min-width:70px">${t("Smena")}</th>${days.map(d => `<th class="${d === today() ? "today" : weekday(d) === 0 ? "we" : ""}">${Number(d.slice(8))}</th>`).join("")}</tr></thead><tbody>
+    ${CAL_ROWS.map(([g, sh], i) => (i === 0 || CAL_ROWS[i - 1][0] !== g ? `<tr><td class="name" colspan="${days.length + 1}" style="background:#f5f7f6"><b>${t(g === "3" ? "3 smenali grafik (UB, PPS1, Cleaning, Tarozibonlar)" : "2 smenali grafik (UA, PPS2)")}</b></td></tr>` : "") + `<tr><td class="name"><b>${sh}</b> <span class="muted small">${g === "3" ? "3" : "2"}</span></td>${days.map(d => { const v = S.cal.data[d + "|" + g + "|" + sh]; const st = v ? CAL_STYLE[v] : null;
+      return `<td><div class="shiftcell" style="background:${st ? st[1] : "transparent"};color:${st ? st[2] : "#c4cbc7"}" ${isAdmin() ? `onclick="A.calCycle('${d}','${g}','${sh}')"` : ""}>${st ? st[0] : "·"}</div></td>`; }).join("")}</tr>`).join("")}
   </tbody></table></div>
-  <div class="row small muted" style="margin-top:10px">☀️ ${t("Kunduzgi")} &nbsp; 🌙 ${t("Tungi")} &nbsp; — ${t("Dam")} &nbsp; · ${t("belgilanmagan (hamma ko'rinadi)")}${isAdmin() ? " &nbsp; | " + t("Katakni bosib o'zgartiring") : ""}</div>`;
+  <div class="row small muted" style="margin-top:10px">${SUN} ${t("Kunduzgi")} &nbsp; ${MOON} ${t("Tungi")} &nbsp; — ${t("Dam")} &nbsp; · ${t("belgilanmagan (hamma ko'rinadi)")}${isAdmin() ? " &nbsp; | " + t("Katakni bosib o'zgartiring") : ""}</div>`;
 }
 function calMonth(n) { S.cal.month = shiftMonth(S.cal.month, n); loadCalendar(); }
 async function calCycle(d, g, sh) {
@@ -1019,7 +1051,7 @@ async function createUser() {
     await callAdmin({ action: "create", username: g("us-login").toLowerCase(), password: g("us-pass"), full_name: g("us-name"), role: g("us-role"), phone: g("us-phone") });
     const login = g("us-login").toLowerCase(), pass = g("us-pass");
     await loadBase(); rerenderView();
-    openModal(modalHead("✅ " + t("Foydalanuvchi yaratildi")) + `<div class="card" style="background:#f8fafc"><div>${t("Login")}: <b>${esc(login)}</b></div><div>${t("Parol")}: <b>${esc(pass)}</b></div></div>
+    openModal(modalHead("✅ " + t("Foydalanuvchi yaratildi")) + `<div class="card" style="background:#f5f7f6"><div>${t("Login")}: <b>${esc(login)}</b></div><div>${t("Parol")}: <b>${esc(pass)}</b></div></div>
       <div class="muted small" style="margin-bottom:12px">${t("Bu ma'lumotni foydalanuvchiga bering. Oyna yopilgach parol qayta ko'rsatilmaydi.")}</div>
       <button class="btn primary block" onclick="A.closeModal()">OK</button>`);
   } catch (e) { btn.disabled = false; toast(errMsg(e), 5000); }
