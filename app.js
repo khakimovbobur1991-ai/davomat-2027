@@ -162,6 +162,7 @@ function modalHead(title, sub) {
 
 // ---------------------------------------------------------------- ikonkalar
 const ICONS = {
+  tg: '<path d="M21 4.5L2.8 11.4c-.8.3-.8 1.5.1 1.7l4.6 1.4 1.8 5.4c.2.7 1.1.9 1.6.4l2.6-2.5 4.6 3.4c.6.4 1.4.1 1.6-.6L22.4 5.8c.2-.9-.6-1.6-1.4-1.3z"/><path d="M7.5 14.5l9-6.2-6.7 7.6"/>',
   dash: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM14 4v4h6V4zM4 20h6v-3H4z"/>',
   mark: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>',
   employees: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><path d="M15.5 5.6a3 3 0 010 5.8M17.5 14.6c1.6.6 2.7 2.1 3 4.4"/>',
@@ -217,6 +218,7 @@ function render() {
       ${items.map(([v, ic, l]) => `<button class="nav-item${S.view === v ? " active" : ""}" onclick="A.go('${v}')"><span class="ic">${icon(v)}</span>${t(l)}</button>`).join("")}
       <div class="spacer"></div>
       <div class="me"><b>${esc(S.profile.full_name || S.profile.username)}</b>${roleName}
+        <button class="tg-link${S.profile.tg_chat_id ? " on" : ""}" onclick="A.tgPanel()">${icon("tg")} ${S.profile.tg_chat_id ? t("Telegram ulangan") : t("Telegram'ni ulash")}</button>
         <div class="row" style="margin-top:10px;justify-content:space-between">${langSwitch()}
         <button class="btn sm out" onclick="A.logout()">${t("Chiqish")}</button></div>
       </div>
@@ -245,7 +247,56 @@ function openMenu() {
   openModal(modalHead(esc(S.profile.full_name || S.profile.username)) +
     `<div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">${items.map(([v, ic, l]) =>
       `<button class="btn" style="justify-content:flex-start;padding:12px" onclick="A.go('${v}')">${icon(v)} ${t(l)}</button>`).join("")}</div>
-     <button class="btn danger block" style="margin-top:14px" onclick="A.logout()">${t("Chiqish")}</button>`);
+     <button class="btn block" style="margin-top:14px;justify-content:flex-start;padding:12px" onclick="A.tgPanel()">${icon("tg")} ${t("Telegram bildirishnomalari")}${S.profile.tg_chat_id ? ` <span class="chip ok" style="margin-left:auto">${t("ulangan")}</span>` : ""}</button>
+     <button class="btn danger block" style="margin-top:8px" onclick="A.logout()">${t("Chiqish")}</button>`);
+}
+// ---------------------------------------------------------------- shaxsiy Telegram bildirishnomalari
+const TG_WHAT = {
+  usta: "Topshirilmagan uchastkalaringiz eslatmasi, kun tasdiqlanganda xabar va kunlik hisobot.",
+  muhandis: "Navbatchilik kunlaringizda topshirilmagan uchastkalar eslatmasi va kunlik hisobot.",
+  smena_ustasi: "Topshirilmagan uchastkalar eslatmasi, ustalar kunni topshirganda xabar va kunlik hisobot.",
+  bolinma_boshligi: "Uchastkalaringizda kun topshirilganda va tasdiqlanganda xabar, kunlik hisobot.",
+  bolim_boshligi: "Hamma bo'limlar bo'yicha kunlik hisobot.",
+  admin: "Hamma bo'limlar bo'yicha kunlik hisobot.",
+  tabelchi: "Hozircha bu rol uchun avtomatik bildirishnoma yo'q.",
+  viewer: "Hozircha bu rol uchun avtomatik bildirishnoma yo'q."
+};
+async function tgPanel() {
+  const p = S.profile, linked = !!p.tg_chat_id;
+  if (S.botName === undefined) { try { S.botName = await q(sb.rpc("telegram_bot_username")); } catch (e) { S.botName = null; } }
+  const bot = S.botName;
+  openModal(modalHead(t("Telegram bildirishnomalari")) + `
+    <div class="muted small" style="margin-bottom:12px">${t(TG_WHAT[p.role] || TG_WHAT.viewer)}</div>
+    ${linked ? `<div class="banner ok" style="margin-bottom:12px">✅ ${t("Telegram ulangan. Xabarlar shu bot orqali keladi.")}</div>
+      <label class="row" style="margin-bottom:14px"><input type="checkbox"${p.tg_notify ? " checked" : ""} onchange="A.tgNotify(this.checked)"> ${t("Bildirishnomalarni olish")}</label>
+      <div class="row"><button class="btn" onclick="A.tgTest()">🔔 ${t("Sinov xabari")}</button><button class="btn danger" onclick="A.tgUnlink()">${t("Uzish")}</button></div>`
+    : TG ? `<button class="btn primary block" onclick="A.tgLink()">${icon("tg")} ${t("Shu Telegram'ni ulash")}</button>`
+    : `<ol class="steps">
+        <li>${bot ? `<a class="btn sm" href="https://t.me/${esc(bot)}" target="_blank" rel="noopener">${icon("tg")} @${esc(bot)}</a> — ` : ""}${t("Telegram'da botni oching va START ni bosing.")}</li>
+        <li>${t("Bot ichidagi pastki chap \"Davomat\" tugmasini bosing va login-parolingiz bilan kiring.")}</li>
+        <li>${t("Ilova Telegram'ni avtomatik ulaydi va bot sizga \"bildirishnomalar ulandi\" deb yozadi.")}</li>
+      </ol>${!bot ? `<div class="muted small">${t("Bot nomini administrator Sozlamalarda kiritadi.")}</div>` : ""}`}`);
+}
+async function tgLink(silent) {
+  if (!TG) return;
+  try {
+    if (tgVer("6.9") && !silent) await new Promise(res => { try { TG.requestWriteAccess(() => res()); } catch (e) { res(); } });
+    const chat = await q(sb.rpc("link_telegram", { p_init_data: TG.initData }));
+    S.profile.tg_chat_id = chat; S.profile.tg_notify = S.profile.tg_notify !== false;
+    if (!silent) { toast("✅ " + t("Telegram ulandi")); tgPanel(); }
+    render();
+  } catch (e) { if (!silent) toast(errMsg(e), 4500); }
+}
+async function tgNotify(v) {
+  try { await q(sb.from("profiles").update({ tg_notify: v }).eq("id", S.profile.id)); S.profile.tg_notify = v; toast("✅ " + t("Saqlandi")); }
+  catch (e) { toast(errMsg(e)); }
+}
+async function tgTest() {
+  try { await q(sb.rpc("tg_test_me")); toast("📨 " + t("Yuborildi — Telegram'ni tekshiring")); } catch (e) { toast(errMsg(e), 4500); }
+}
+async function tgUnlink() {
+  if (!(await ask(t("Telegram uzilsinmi? Bildirishnomalar kelmay qoladi.")))) return;
+  try { await q(sb.rpc("unlink_telegram", {})); S.profile.tg_chat_id = null; closeModal(); render(); toast(t("Uzildi")); } catch (e) { toast(errMsg(e)); }
 }
 
 function renderView() {
@@ -322,6 +373,8 @@ async function afterLogin() {
     const saved = lsGet("dv_view");
     S.view = navItems().some(n => n[0] === saved) ? saved : defaultView();
     S.ready = true; render(); loadView(); flushQueue();
+    // Telegram ichida ochilganda — shu Telegram'ni avtomatik ulash
+    try { const u = TG && TG.initDataUnsafe && TG.initDataUnsafe.user; if (u && String(S.profile.tg_chat_id || "") !== String(u.id)) tgLink(true); } catch (e) { }
   } catch (e) {
     S.ready = true; S.profile = null; render();
     const el = document.getElementById("lg-err"); if (el) el.textContent = errMsg(e);
@@ -1254,7 +1307,7 @@ function renderUsers() {
     <button class="btn primary" onclick="A.newUser()">+ ${t("Foydalanuvchi")}</button></div>
   <div class="card small muted" style="line-height:1.6">${ROLES.map(r => `<div><b>${t(ROLE_LABEL[r])}</b> — ${t(ROLE_HELP[r])}</div>`).join("")}</div>
   <div class="table-wrap"><table><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("Uchastkalari")}</th><th>${t("Telefon")}</th><th></th></tr></thead><tbody>
-  ${S.profiles.map(p => `<tr class="click" onclick="A.editUser('${p.id}')"><td><b>${esc(p.full_name || "—")}</b>${p.active ? "" : ` <span class="chip grey">${t("bloklangan")}</span>`}</td><td class="muted">${esc(p.username)}</td>
+  ${S.profiles.map(p => `<tr class="click" onclick="A.editUser('${p.id}')"><td><b>${esc(p.full_name || "—")}</b>${p.tg_chat_id ? ` <span class="tg-dot" title="${t("Telegram ulangan")}">${icon("tg")}</span>` : ""}${p.active ? "" : ` <span class="chip grey">${t("bloklangan")}</span>`}</td><td class="muted">${esc(p.username)}</td>
     <td>${roleChip(p.role, p.shift)}</td><td class="small" style="white-space:normal;max-width:440px">${userScope(p)}</td><td>${esc(p.phone || "")}</td><td>✏️</td></tr>`).join("")}
   </tbody></table></div>`;
 }
@@ -1422,6 +1475,7 @@ async function loadSettings() {
     const rows = await q(sb.from("settings").select("*"));
     S.settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
     try { S.settings._token = await q(sb.rpc("telegram_token_set")); } catch (e) { S.settings._token = null; }
+    try { S.settings._log = await q(sb.rpc("telegram_status", { p_limit: 25 })); } catch (e) { S.settings._log = null; }
   } catch (e) { toast(errMsg(e)); }
   rerenderView();
 }
@@ -1439,17 +1493,26 @@ function renderSettings() {
   </div>
   <div class="card"><h2 style="margin-bottom:6px">✈️ Telegram</h2>
     ${!tgReady ? `<div class="banner warn">${t("Telegram qismi o'rnatilmagan: 02_telegram.sql faylini Supabase'da ishga tushiring.")}</div>` : ""}
-    <div class="muted small" style="margin-bottom:12px">${t("1) Telegram'da @BotFather orqali bot yarating va tokenni shu yerga kiriting. 2) Botni rahbarlar guruhiga qo'shib, guruhga istalgan xabar yozing. 3) 'Chatni topish' tugmasini bosing.")}</div>
+    <ol class="steps small muted" style="margin:0 0 12px">
+      <li>${t("@BotFather orqali bot yarating, tokenni va bot nomini shu yerga kiriting.")}</li>
+      <li>${t("Umumiy hisobot uchun: botni rahbarlar guruhiga qo'shing, guruhda /start yozing va 'Chatni topish' ni bosing.")}</li>
+      <li>${t("Shaxsiy xabarlar uchun: har bir foydalanuvchi botdagi \"Davomat\" tugmasi orqali ilovaga bir marta kiradi.")}</li>
+    </ol>
     <div class="field"><label>${t("Bot tokeni")} ${st._token ? `<span class="chip ok">✓ ${t("saqlangan")}</span>` : ""}</label>
       <div class="row"><input class="input" id="st-token" style="flex:1" type="password" placeholder="${st._token ? "••••••••" : "123456789:AA..."}" autocomplete="off"><button class="btn" onclick="A.saveToken()">${t("Saqlash")}</button></div></div>
-    <div class="field"><label>${t("Chat ID")}</label><div class="row"><input class="input" id="st-chat" style="flex:1" value="${esc(st.telegram_chat_id || "")}"><button class="btn" onclick="A.findChat()">🔍 ${t("Chatni topish")}</button></div><div id="st-chats"></div></div>
+    <div class="field"><label>${t("Bot nomi")}</label><input class="input" id="st-bot" value="${esc(st.telegram_bot_username || "")}" placeholder="@davomat_bot"></div>
+    <div class="field"><label>${t("Guruh chat ID")}</label><div class="row"><input class="input" id="st-chat" style="flex:1" value="${esc(st.telegram_chat_id || "")}"><button class="btn" onclick="A.findChat()">🔍 ${t("Chatni topish")}</button></div><div id="st-chats"></div></div>
     <div class="grid g2" style="gap:0 12px">
       <div class="field"><label>${t("Kunlik hisobot vaqti")}</label><input class="input" type="time" id="st-report" value="${esc(st.report_time || "")}"></div>
-      <div class="field"><label>${t("Eslatma vaqti (topshirmaganlarga)")}</label><input class="input" type="time" id="st-remind" value="${esc(st.reminder_time || "")}"></div>
+      <div class="field"><label>${t("Guruhga eslatma vaqti")}</label><input class="input" type="time" id="st-remind" value="${esc(st.reminder_time || "")}"></div>
+      <div class="field"><label>${t("Kunduzgi smena eslatmasi (shaxsan)")}</label><input class="input" type="time" id="st-remind-day" value="${esc(st.remind_day_time || "")}"></div>
+      <div class="field"><label>${t("Tungi smena eslatmasi (shaxsan)")}</label><input class="input" type="time" id="st-remind-night" value="${esc(st.remind_night_time || "")}"></div>
     </div>
+    <div class="muted small" style="margin:-4px 0 12px">${t("Vaqtni bo'sh qoldirsangiz, o'sha xabar yuborilmaydi.")}</div>
     <div class="row"><button class="btn primary" onclick="A.saveTelegram()">${t("Saqlash")}</button><button class="btn" onclick="A.testReport()">📨 ${t("Hozir hisobot yuborish")}</button></div>
   </div>
   </div>
+  ${tgLogCard(st)}
   <div class="card"><h2 style="margin-bottom:12px">🏷️ ${t("Sabab kodlari")}</h2>
     <div class="table-wrap"><table><thead><tr><th>${t("Kod")}</th><th>${t("Nomi (uz)")}</th><th>${t("Nomi (ru)")}</th><th>${t("Rang")}</th><th>${t("Kelmaganlik")}</th><th>${t("Faol")}</th></tr></thead><tbody>
     ${S.reasons.map(r => `<tr><td><span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span></td>
@@ -1461,6 +1524,21 @@ function renderSettings() {
     </tbody></table></div>
     <button class="btn" style="margin-top:10px" onclick="A.newReason()">+ ${t("Yangi kod")}</button>
   </div>`;
+}
+function tgLogCard(st) {
+  const L = st._log;
+  if (!L) return "";
+  const kinds = { guruh: "Guruh", hisobot: "Hisobot", eslatma: "Eslatma", topshirildi: "Topshirildi", tasdiqlandi: "Tasdiqlandi", sinov: "Sinov", ulanish: "Ulanish" };
+  const ERR_HELP = [[/chat not found/i, "Chat topilmadi: chat ID noto'g'ri yoki bot guruhda yo'q."], [/bot was kicked|not a member/i, "Bot guruhdan chiqarilgan — qayta qo'shing."],
+    [/blocked by the user/i, "Foydalanuvchi botni bloklagan."], [/Unauthorized/i, "Bot tokeni noto'g'ri — yangidan kiriting."], [/can't initiate|bot can't/i, "Foydalanuvchi botda START ni bosmagan."],
+    [/upgraded to a supergroup/i, "Guruh supergroup'ga aylangan — yangi chat ID avtomatik yozildi, qayta yuboring."]];
+  const help = e => { const h = ERR_HELP.find(([re]) => re.test(e || "")); return h ? t(h[1]) : ""; };
+  return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">${t("Oxirgi yuborishlar")}</h2><button class="btn sm" onclick="A.loadSettings()">🔄</button></div>
+    ${L.length ? `<div class="table-wrap" style="box-shadow:none"><table><thead><tr><th>${t("Vaqt")}</th><th>${t("Turi")}</th><th>${t("Kimga")}</th><th>${t("Natija")}</th></tr></thead><tbody>
+    ${L.map(r => `<tr><td class="muted small">${(d => [d.getDate(), d.getMonth() + 1].map(x => String(x).padStart(2, "0")).join(".") + " " + [d.getHours(), d.getMinutes()].map(x => String(x).padStart(2, "0")).join(":"))(new Date(r.created_at))}</td><td>${t(kinds[r.kind] || r.kind)}</td>
+      <td>${esc(r.who || r.chat_id)}</td>
+      <td style="white-space:normal">${r.ok === true ? `<span class="chip ok">✓ ${t("yetkazildi")}</span>` : r.ok === null && !r.error ? `<span class="chip grey">${t("kutilmoqda")}</span>` : `<span class="chip bad">✕ ${esc(r.error || ("HTTP " + (r.status_code || "?")))}</span><div class="small">${help(r.error)}</div>`}</td></tr>`).join("")}
+    </tbody></table></div>` : `<div class="muted small">${t("Hali hech narsa yuborilmagan.")}</div>`}</div>`;
 }
 async function setSetting(key, value) { await q(sb.from("settings").upsert({ key, value: value == null ? "" : String(value) })); S.settings[key] = value; }
 async function saveSettings() {
@@ -1487,13 +1565,22 @@ async function saveTelegram() {
     await setSetting("telegram_chat_id", document.getElementById("st-chat").value.trim());
     await setSetting("report_time", document.getElementById("st-report").value);
     await setSetting("reminder_time", document.getElementById("st-remind").value);
+    await setSetting("remind_day_time", document.getElementById("st-remind-day").value);
+    await setSetting("remind_night_time", document.getElementById("st-remind-night").value);
+    await setSetting("telegram_bot_username", document.getElementById("st-bot").value.trim().replace(/^@/, "").replace(/^https?:\/\/t\.me\//, ""));
+    S.botName = undefined;
     const res = await q(sb.rpc("reschedule_telegram"));
     toast("✅ " + t("Saqlandi") + (res ? ": " + res : ""), 4000);
   } catch (e) { toast(errMsg(e), 4000); }
 }
 async function testReport() {
-  try { await q(sb.rpc("send_daily_report", { p_date: today() })); toast("📨 " + t("Hisobot yuborildi — Telegram'ni tekshiring")); }
-  catch (e) { toast(errMsg(e), 4000); }
+  try {
+    await q(sb.rpc("send_daily_report", { p_date: today(), p_personal: false })); toast("📨 " + t("Yuborildi, natija tekshirilmoqda..."), 4000);
+    await new Promise(r => setTimeout(r, 4000)); await loadSettings();
+    const last = (S.settings._log || []).find(x => x.kind === "guruh");
+    if (last && last.ok === false) toast("✕ " + (last.error || "HTTP " + last.status_code), 6000);
+    else if (last && last.ok) toast("✅ " + t("Telegram xabarni qabul qildi"));
+  } catch (e) { toast(errMsg(e), 4000); }
 }
 async function updReason(code, field, value) {
   try { await q(sb.from("reasons").update({ [field]: value }).eq("code", code)); S.reasonMap[code][field] = value; toast("✅ " + t("Saqlandi"), 1200); }
@@ -1563,7 +1650,7 @@ async function runImport() {
 // =====================================================================
 window.A = {
   go, setLang, login, logout, openMenu, closeModal, flushQueue,
-  roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
+  tgPanel, tgLink, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, pick, setStatus, clearStatus, saveDay, approve,
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,

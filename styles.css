@@ -269,3 +269,14 @@ tr.awarded:hover td{background:#fff1c2}
 /* Telegram ichida: tizim tanlovi va uzoq bosishdagi menyu o'chirilgan, pastki panel xavfsiz hududda */
 html.tg body{-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 html.tg input,html.tg textarea{-webkit-user-select:text;user-select:text}
+
+/* Telegram ulash */
+.tg-link{display:flex;align-items:center;gap:8px;width:100%;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px dashed #3a4a58;background:transparent;color:#c9d4dc;font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.tg-link .ico{width:16px;height:16px}
+.tg-link:hover{background:#223140}
+.tg-link.on{border-style:solid;border-color:#2c6e4f;color:#8fe0b4}
+.tg-dot{display:inline-flex;vertical-align:-2px;color:#2aa3df}
+.tg-dot .ico{width:15px;height:15px}
+ol.steps{padding-left:20px;margin:0 0 12px;line-height:1.6}
+ol.steps li{margin-bottom:6px}
+.banner.ok{background:var(--ok-soft);color:var(--ok)}
