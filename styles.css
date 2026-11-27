@@ -265,3 +265,7 @@ tr.awarded:hover td{background:#fff1c2}
 .extra-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
 .extra-row:first-of-type{margin-top:8px}
 .extra-row .award{margin:2px 0 0}
+
+/* Telegram ichida: tizim tanlovi va uzoq bosishdagi menyu o'chirilgan, pastki panel xavfsiz hududda */
+html.tg body{-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+html.tg input,html.tg textarea{-webkit-user-select:text;user-select:text}

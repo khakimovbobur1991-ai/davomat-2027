@@ -95,6 +95,7 @@ window.I18N_RU = {
   "Muhandis": "Инженер",
   "smena": "смена",
   "Muhandis smenasi": "Смена инженера",
+  "Telegram ichida Excel faylni yuklab bo'lmaydi. Ilovani brauzerda ochasizmi? U yerda login va parolni bir marta kiritasiz.": "Внутри Telegram нельзя скачать файл Excel. Открыть приложение в браузере? Там один раз введёте логин и пароль.",
   "Korxona": "Предприятие",
   "Kasaba uyushma qo'mitasi": "Профсоюзный комитет",
   "Taqdirlash: hammasi": "Награды: все",

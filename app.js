@@ -69,7 +69,45 @@ function secLabel(s) { if (!s) return "—"; const d = depById(s.department_id);
 function toast(msg, ms = 2600) {
   const el = document.getElementById("toast-root");
   el.innerHTML = `<div class="toast">${esc(msg)}</div>`;
+  if (/^(✅|📨)/.test(String(msg))) haptic("success");
   clearTimeout(toast._t); toast._t = setTimeout(() => el.innerHTML = "", ms);
+}
+// ---------------------------------------------------------------- Telegram Mini App
+// Ilova Telegram ichida ochilganda: butun ekran, "Orqaga" tugmasi, titrash, Telegram oynalari.
+const TG = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) ? window.Telegram.WebApp : null;
+function tgVer(v) { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } }
+function haptic(kind) {
+  if (!TG || !tgVer("6.1")) return;
+  try {
+    if (kind === "select") TG.HapticFeedback.selectionChanged();
+    else if (kind === "success" || kind === "error" || kind === "warning") TG.HapticFeedback.notificationOccurred(kind);
+    else TG.HapticFeedback.impactOccurred(kind || "light");
+  } catch (e) { }
+}
+// Tasdiqlash oynasi: Telegram'da Telegram oynasi, brauzerda oddiy confirm
+function ask(msg) {
+  if (tgVer("6.2")) return new Promise(res => { try { TG.showConfirm(msg, ok => res(!!ok)); } catch (e) { res(window.confirm(msg)); } });
+  return Promise.resolve(window.confirm(msg));
+}
+function tgSync() {
+  if (!TG) return;
+  try {
+    const modal = !!document.querySelector("#modal-root .overlay");
+    if (tgVer("6.1")) (modal || (S.profile && S.view !== defaultView())) ? TG.BackButton.show() : TG.BackButton.hide();
+    if (tgVer("6.2")) (S.view === "mark" && S.day && S.day.dirty) ? TG.enableClosingConfirmation() : TG.disableClosingConfirmation();
+  } catch (e) { }
+}
+function tgInit() {
+  if (!TG) return;
+  document.documentElement.classList.add("tg");
+  try {
+    TG.ready(); TG.expand();
+    if (tgVer("6.1")) {
+      TG.setHeaderColor("#18232e"); TG.setBackgroundColor("#e8ebe8");
+      TG.BackButton.onClick(() => { if (document.querySelector("#modal-root .overlay")) closeModal(); else go(defaultView()); });
+    }
+    if (tgVer("7.7")) TG.disableVerticalSwipes();   // ro'yxatni aylantirganda ilova tasodifan yopilmasin
+  } catch (e) { }
 }
 function errMsg(e) {
   const m = (e && (e.message || e.error_description || e.error)) || String(e);
@@ -115,8 +153,9 @@ window.addEventListener("offline", () => { S.online = false; render(); });
 function openModal(html, wide) {
   document.getElementById("modal-root").innerHTML =
     `<div class="overlay" onmousedown="if(event.target===this)A.closeModal()"><div class="modal${wide ? " wide" : ""}">${html}</div></div>`;
+  tgSync();
 }
-function closeModal() { document.getElementById("modal-root").innerHTML = ""; }
+function closeModal() { document.getElementById("modal-root").innerHTML = ""; tgSync(); }
 function modalHead(title, sub) {
   return `<div class="modal-head"><div><h2>${title}</h2>${sub ? `<div class="muted small">${sub}</div>` : ""}</div><button class="x" onclick="A.closeModal()">×</button></div>`;
 }
@@ -199,7 +238,7 @@ function render() {
     </nav>
   </div>`;
 }
-function rerenderView() { const el = document.getElementById("view"); if (el) el.innerHTML = renderView(); else render(); }
+function rerenderView() { const el = document.getElementById("view"); if (el) el.innerHTML = renderView(); else render(); tgSync(); }
 
 function openMenu() {
   const items = navItems();
@@ -524,11 +563,11 @@ function renderReady() {
         <td style="white-space:normal"><span class="chip" style="white-space:normal;background:${rColor(a.status)}22;color:${rColor(a.status)}">${esc(rName(a.status))}${a.late_hours ? " · " + a.late_hours + " " + t("soat") : ""}</span></td></tr>`).join("")}
       </tbody></table></div></div>`).join("")}`;
 }
-function setDate(v) { if (!v) return; if (!confirmLeave()) return; S.date = v; loadDay(); }
-function setSection(v) { if (!confirmLeave()) return; S.sectionId = Number(v); S.showAll = false; loadDay(); }
+async function setDate(v) { if (!v) return; if (!(await confirmLeave())) return; S.date = v; loadDay(); }
+async function setSection(v) { if (!(await confirmLeave())) return; S.sectionId = Number(v); S.showAll = false; loadDay(); }
 function setShiftTime(v) { S.shiftTime = v; S.day.dirty = true; rerenderView(); }
 function toggleAll() { S.showAll = !S.showAll; rerenderView(); }
-function confirmLeave() { return !S.day.dirty || confirm(t("Saqlanmagan o'zgarishlar bor. Davom etasizmi?")); }
+async function confirmLeave() { return !S.day.dirty || ask(t("Saqlanmagan o'zgarishlar bor. Davom etasizmi?")); }
 function allPresent() {
   const all = dayEmployees().filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
   all.forEach(e => { if (!S.day.rows[e.id]) S.day.rows[e.id] = { status: "K", late_hours: null, note: "" }; });
@@ -561,7 +600,7 @@ function setStatus(empId, code) {
   if (lh && !code && status === "K") status = "VAQT";      // soat kiritilsa — kechikdi
   if (status !== "VAQT") lh = null;
   S.day.rows[empId] = { status, late_hours: lh, note: note ? note.value.trim() : "" };
-  S.day.dirty = true;
+  S.day.dirty = true; haptic("select");
   if (code === "VAQT") { pick(empId); setTimeout(() => { const el = document.getElementById("pk-late"); if (el) el.focus(); }, 30); rerenderView(); return; }
   closeModal(); rerenderView();
 }
@@ -576,7 +615,7 @@ async function saveDay(submit) {
   if (submit) {
     const visible = emps.filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
     const missing = visible.filter(e => !S.day.rows[e.id]).length;
-    if (missing && !confirm(`${missing} ${t("xodim belgilanmagan. Baribir topshirasizmi?")}`)) return;
+    if (missing && !(await ask(`${missing} ${t("xodim belgilanmagan. Baribir topshirasizmi?")}`))) return;
   }
   if (!rows.length && !submit) { toast(t("Hech kim belgilanmagan")); return; }
   try {
@@ -776,7 +815,7 @@ async function saveEmployee(id) {
   } catch (e) { toast(errMsg(e), 4000); }
 }
 async function deleteEmployee(id) {
-  if (!confirm(t("Xodim va uning butun davomat tarixi o'chiriladi. Buning o'rniga 'Faol' belgisini olib tashlash tavsiya etiladi. Baribir o'chirasizmi?"))) return;
+  if (!(await ask(t("Xodim va uning butun davomat tarixi o'chiriladi. Buning o'rniga 'Faol' belgisini olib tashlash tavsiya etiladi. Baribir o'chirasizmi?")))) return;
   try { await q(sb.from("employees").delete().eq("id", id)); S.employees = S.employees.filter(e => e.id !== id); closeModal(); toast(t("O'chirildi")); rerenderView(); }
   catch (e) { toast(errMsg(e)); }
 }
@@ -888,7 +927,7 @@ async function saveAward(empId) {
   catch (e) { toast(errMsg(e)); }
 }
 async function deleteAward(id, empId) {
-  if (!confirm(t("O'chirilsinmi?"))) return;
+  if (!(await ask(t("O'chirilsinmi?")))) return;
   try { await q(sb.from("employee_awards").delete().eq("id", id)); await loadAwards(); openEmployee(empId); if (S.view === "employees") rerenderView(); } catch (e) { toast(errMsg(e)); }
 }
 function editUniform(empId) {
@@ -913,7 +952,7 @@ async function saveUniform(empId) {
   catch (e) { toast(errMsg(e)); }
 }
 async function deleteUniform(id, empId) {
-  if (!confirm(t("O'chirilsinmi?"))) return;
+  if (!(await ask(t("O'chirilsinmi?")))) return;
   try { await q(sb.from("employee_uniforms").delete().eq("id", id)); openEmployee(empId); } catch (e) { toast(errMsg(e)); }
 }
 
@@ -977,6 +1016,10 @@ function tabelFilter(k, v) { S.tabel[k] = v; if (k === "dept") S.tabel.section =
 function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
 async function ensureXLSX() { if (!window.XLSX) await loadScript("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"); return window.XLSX; }
 async function exportTabel() {
+  if (TG) {   // Telegram ichida fayl yuklab bo'lmaydi — ilovani brauzerda ochamiz
+    if (await ask(t("Telegram ichida Excel faylni yuklab bo'lmaydi. Ilovani brauzerda ochasizmi? U yerda login va parolni bir marta kiritasiz."))) { try { TG.openLink(location.href.split("#")[0]); } catch (e) { } }
+    return;
+  }
   let X; try { X = await ensureXLSX(); } catch (e) { toast(t("Excel kutubxonasi yuklanmadi")); return; }
   const m = S.tabel.month, n = monthDays(m), mx = tabelMatrix();
   const absCodes = S.reasons.filter(r => r.is_absence).map(r => r.code);
@@ -1058,7 +1101,7 @@ async function saveLeave() {
   catch (err) { toast(errMsg(err)); }
 }
 async function deleteLeave(id) {
-  if (!confirm(t("O'chirilsinmi?"))) return;
+  if (!(await ask(t("O'chirilsinmi?")))) return;
   try { await q(sb.from("leaves").delete().eq("id", id)); loadLeaves(); } catch (e) { toast(errMsg(e)); }
 }
 
@@ -1109,9 +1152,9 @@ async function buildNextMonth(ym) {
     const has = st.some(r => r.days > 0);
     let overwrite = false;
     if (has) {
-      if (!confirm(`${monthName(ym)}: ${t("bu oy uchun grafik qisman yoki to'liq bor. Oldingi oy davomi bilan qayta yozilsinmi? (Bekor qilsangiz — faqat bo'sh kunlar to'ldiriladi)")}`)) overwrite = false;
+      if (!(await ask(`${monthName(ym)}: ${t("bu oy uchun grafik qisman yoki to'liq bor. Oldingi oy davomi bilan qayta yozilsinmi? (Bekor qilsangiz — faqat bo'sh kunlar to'ldiriladi)")}`))) overwrite = false;
       else overwrite = true;
-    } else if (!confirm(`${monthName(ym)}: ${t("oldingi kunlardagi aylanish davom ettirilib grafik tuziladi. Davom etasizmi?")}`)) return;
+    } else if (!(await ask(`${monthName(ym)}: ${t("oldingi kunlardagi aylanish davom ettirilib grafik tuziladi. Davom etasizmi?")}`))) return;
     const n = await q(sb.rpc("continue_shift_calendar", { p_month: ym + "-01", p_overwrite: overwrite }));
     toast(`✅ ${monthName(ym)}: ${t("grafik tuzildi")} (${n})`, 4000);
     S.cal.month = ym; go("calendar");
@@ -1189,7 +1232,7 @@ async function saveSection(id) {
   catch (e) { toast(errMsg(e)); }
 }
 async function deleteRow(table, id) {
-  if (!confirm(t("O'chirilsinmi?"))) return;
+  if (!(await ask(t("O'chirilsinmi?")))) return;
   try { await q(sb.from(table).delete().eq("id", id)); await loadBase(); closeModal(); rerenderView(); toast(t("O'chirildi")); }
   catch (e) { toast(/foreign key|violates/i.test(e.message) ? t("Avval unga bog'langan uchastka yoki xodimlarni ko'chiring") : errMsg(e), 4500); }
 }
@@ -1336,7 +1379,7 @@ async function resetPass(id) {
   catch (e) { toast(errMsg(e), 5000); }
 }
 async function deleteUser(id) {
-  if (!confirm(t("Foydalanuvchi butunlay o'chiriladi. Davomat yozuvlari saqlanib qoladi. Davom etasizmi?"))) return;
+  if (!(await ask(t("Foydalanuvchi butunlay o'chiriladi. Davomat yozuvlari saqlanib qoladi. Davom etasizmi?")))) return;
   try { await callAdmin({ action: "delete", user_id: id }); await loadBase(); closeModal(); rerenderView(); toast(t("O'chirildi")); }
   catch (e) { toast(errMsg(e), 5000); }
 }
@@ -1535,6 +1578,7 @@ window.addEventListener("beforeunload", e => { if (S.view === "mark" && S.day.di
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
 
 let _lastUid, _authInit = false;
+tgInit();
 sb.auth.onAuthStateChange((event, session) => {
   S.session = session;
   const uid = session ? session.user.id : null;
