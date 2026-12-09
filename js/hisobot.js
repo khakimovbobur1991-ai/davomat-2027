@@ -81,8 +81,8 @@ function repRows() {
 }
 const repAbs = (u, p) => u + p ? pct(u, u + p) : 0;
 function repSum(list) {
-  const s = { emp: 0, marked: 0, present: 0, late: 0, absent: 0, unplanned: 0, early: 0, hours: 0, night: 0 };
-  list.forEach(r => { if (r.marked) s.emp++; ["marked", "present", "late", "absent", "unplanned", "early", "night"].forEach(k => s[k] += r[k] || 0); s.hours += Number(r.hours) || 0; });
+  const s = { emp: 0, marked: 0, present: 0, late: 0, absent: 0, unplanned: 0, early: 0, hours: 0, night: 0, help: 0 };
+  list.forEach(r => { if (r.marked) s.emp++; ["marked", "present", "late", "absent", "unplanned", "early", "night", "help"].forEach(k => s[k] += r[k] || 0); s.hours += Number(r.hours) || 0; });
   s.hours = Math.round(s.hours * 10) / 10; return s;
 }
 // Reyting tartibi: davomat % ↓, rejasiz yo'qlik ↑, kechikish ↑, erta ketish ↑, ishlagan soat ↓
@@ -142,6 +142,7 @@ function renderSummary() {
       <div class="kpi brand"><div class="v">${pct(T.present, T.marked)}%</div><div class="l">${t("Davomat")}</div></div>
       <div class="kpi ${repAbs(T.unplanned, T.present) >= 5 ? "bad" : ""}" title="${t("Absentizm = rejasiz yo'qliklar / (kelganlar + rejasiz yo'qliklar).")}"><div class="v">${repAbs(T.unplanned, T.present)}%</div><div class="l">${t("Absentizm")}</div></div>
       <div class="kpi"><div class="v">${T.hours}</div><div class="l">${t("Ishlagan soat")}</div></div>
+      ${T.help ? `<div class="kpi warn" title="${t("Grafik bo'yicha dam kuni ishga chiqqan xodimlar kunlari")}"><div class="v">${T.help}</div><div class="l">🆘 ${t("Yordamga chiqqan kunlar")}</div></div>` : ""}
     </div>
     ${days > 1 ? `<div class="card chart"><div class="card-head"><h2>${t("Davomat trendi")}</h2><span class="muted small">${days} ${t("kun")}</span></div>${trendSvg(D.daily, f.from, f.to)}</div>` : ""}
     <div class="grid g2">

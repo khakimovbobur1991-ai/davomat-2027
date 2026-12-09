@@ -43,6 +43,10 @@ Fayllarni tartib bilan ishga tushiring:
 12. `supabase/12_tizim_yangilanishi.sql`: qaysi SQL fayllar bajarilganini yozib borish, erta ketishdagi ishlanmagan soat, «Parolni unutdim», zaxira nusxa sanasi.
 13. `supabase/13_soat_absentizm_grafik.sql`: oylik tabelda ishlagan soatlar (11 soatlik kun), barcha hisobotlarda absentizm, har kuni 08:40 da tungi va kunduzgi smena hisoboti, smena grafigini muhandislar ham kiritadi, «Grafik tayyor» xabari.
 14. `supabase/14_davr_hisobot_reyting.sql`: «Hisobotlar» sahifasi — istalgan davr bo'yicha jamlanma va xodimlar reytingi.
+15. `supabase/15_yordamga_chiqish.sql`: damdagi smenadan yordamga chiqqan xodimlarni kiritish va hisobga olish.
+16. `supabase/16_vazifalar_telegram.sql`: bo'lim va bo'linma boshliqlari vazifa buyuradi (matn, muddat, ijrochilar), Telegram: «Ilovani ochish» tugmasi, xabar turlarini yoqish/o'chirish, vazifa eslatmalari.
+17. `supabase/17_xavfsizlik_zaxira_sorovlar.sql`: parolni o'zgartirish (majburiy), «Xodim» roli va «Mening tabelim», ta'til/smena almashtirish so'rovlari, vazifaga izoh va fayl, haftalik avtomatik zaxira.
+18. `supabase/18_xabarlar_korinishi.sql`: Telegram hisobot va eslatma xabarlari ixcham, rangli belgilar bilan tartibli ko'rinishda.
 
 Admin ilovaga kirganda bajarilmagan SQL fayl bo'lsa, ekranning yuqorisida ogohlantirish chiqadi.
 
@@ -100,6 +104,8 @@ supabase/10_telegram_bildirishnomalar.sql             — Telegram bildirishnoma
 supabase/11_erta_ketish.sql                           — Erta ketish yozuvlari
 supabase/12_tizim_yangilanishi.sql                    — migratsiyalar jurnali, parol so'rovlari va h.k.
 supabase/13_soat_absentizm_grafik.sql                 — ishlagan soat, absentizm, smena hisoboti, grafik e'loni
+supabase/15_yordamga_chiqish.sql                  — yordamga chiqqan xodimlar
+supabase/16_vazifalar_telegram.sql                 — vazifalar va Telegram yaxshilanishlari
 supabase/14_davr_hisobot_reyting.sql                  — davr hisoboti va reyting
 tests/                                                — avtomatik testlar
 .github/workflows/tekshiruv.yml                       — GitHub Actions

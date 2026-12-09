@@ -35,7 +35,7 @@ const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(root, "
 const ru = ctx.window.I18N_RU || {};
 const miss = new Set();
 for (const m of all.matchAll(/\bt\("((?:[^"\\]|\\.)*)"\)/g)) { const k = JSON.parse(`"${m[1]}"`); if (!(k in ru)) miss.add(k); }
-if (miss.size) bad(`tarjimasi yo'q (${miss.size}): ${[...miss].slice(0, 10).join(" | ")}`);
+if (miss.size) bad(`tarjimasi yo'q (${miss.size}): ${[...miss].slice(0, +(process.env.MISS_N||10)).join(" | ")}`);
 else console.log(`✓ tarjimalar to'liq (${Object.keys(ru).length} ta)`);
 
 if (fail) { console.error(`\n${fail} ta muammo`); process.exit(1); }

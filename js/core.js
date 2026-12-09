@@ -48,16 +48,16 @@ function rColor(code) { const r = S.reasonMap[code]; return r ? r.color : "#94a3
 function isAdmin() { return S.profile && S.profile.role === "admin"; }
 function isMuhandis() { return S.profile && S.profile.role === "muhandis"; }
 function canEditCal() { return ["admin", "muhandis"].includes(S.profile ? S.profile.role : ""); }   // smena grafigini kiritadi
-const ROLE_LABEL = { admin: "Administrator", bolim_boshligi: "Bo'lim boshlig'i", bolinma_boshligi: "Bo'linma boshlig'i", smena_ustasi: "Smena ustasi", usta: "Usta", muhandis: "Muhandis", tabelchi: "Tabelchi", viewer: "Kuzatuvchi" };
+const ROLE_LABEL = { admin: "Administrator", bolim_boshligi: "Bo'lim boshlig'i", bolinma_boshligi: "Bo'linma boshlig'i", smena_ustasi: "Smena ustasi", usta: "Usta", muhandis: "Muhandis", tabelchi: "Tabelchi", viewer: "Kuzatuvchi", xodim: "Xodim" };
 const ROLES = Object.keys(ROLE_LABEL);
-const ROLE_CHIP = { admin: "bad", bolim_boshligi: "ok", bolinma_boshligi: "ok", smena_ustasi: "brand", usta: "brand", muhandis: "warn", tabelchi: "ok", viewer: "grey" };
+const ROLE_CHIP = { admin: "bad", bolim_boshligi: "ok", bolinma_boshligi: "ok", smena_ustasi: "brand", usta: "brand", muhandis: "warn", tabelchi: "ok", viewer: "grey", xodim: "grey" };
 const SHIFT_ROLES = ["muhandis", "smena_ustasi"];       // smena (A/B/D) biriktiriladi
 const ASSIGN_ROLES = ["bolinma_boshligi", "smena_ustasi"]; // uchastkalar biriktiriladi
 function myRole() { return S.profile ? S.profile.role : ""; }
 function isStaff() { return ["admin", "bolim_boshligi", "tabelchi"].includes(myRole()); }
 function isReadOnlyRole() { return ["viewer", "bolim_boshligi", "bolinma_boshligi", "tabelchi"].includes(myRole()); }
 const WORK_ROLES = ["admin", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi", "usta", "muhandis"];
-function defaultView() { const r = myRole(); return r === "viewer" ? "ready" : r === "tabelchi" ? "tabel" : ["admin", "bolim_boshligi", "bolinma_boshligi"].includes(r) ? "dash" : "mark"; }
+function defaultView() { const r = myRole(); return r === "xodim" ? "my" : r === "viewer" ? "ready" : r === "tabelchi" ? "tabel" : ["admin", "bolim_boshligi", "bolinma_boshligi"].includes(r) ? "dash" : "mark"; }
 function isAssigned() { return ASSIGN_ROLES.includes(myRole()); }
 function canApprove() { return ["admin", "smena_ustasi"].includes(myRole()); }
 function canLeaves() { return ["admin", "usta", "muhandis"].includes(myRole()); }
@@ -207,6 +207,9 @@ const ICONS = {
   audit: '<path d="M7 3.5h8l4 4v13H7z"/><path d="M15 3.5v4h4M10 12h6M10 15.5h6"/><path d="M4 7v13.5h3"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
   reports: '<path d="M4 20h16"/><rect x="5.5" y="11" width="3.2" height="7" rx=".6"/><rect x="10.4" y="6" width="3.2" height="12" rx=".6"/><rect x="15.3" y="13.5" width="3.2" height="4.5" rx=".6"/><path d="M12 2.8l.8 1.6 1.7.2-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.2z"/>',
+  my: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/>',
+  requests: '<path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/>',
+  tasks: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 12.5l2 2 4-4.2M8.5 18h7"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
 };
 function icon(k) { return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS[{ ready: "mark" }[k]] || ""}</svg>`; }
@@ -219,6 +222,9 @@ function navItems() {
     ["dash", "📊", "Bosh sahifa", ["admin", "bolim_boshligi", "bolinma_boshligi", "smena_ustasi"]],
     ["ready", "✅", "Tasdiqlangan davomat", ["viewer"]],
     ["mark", "✅", "Davomat", WORK_ROLES],
+    ["tasks", "📌", "Vazifalar", TASK_ROLES],
+    ["requests", "📨", "So'rovlar", REQ_DECIDERS],
+    ["my", "🗓️", "Mening tabelim", ["xodim"]],
     ["employees", "👥", "Xodimlar", WORK_ROLES],
     ["tabel", "📅", "Oylik tabel", [...WORK_ROLES, "tabelchi"]],
     ["reports", "🏆", "Hisobotlar", REPORT_ROLES],
@@ -250,10 +256,11 @@ function render() {
   <div class="app">
     <aside class="side">
       <div class="brand">${LOGO}Davomat 2027</div>
-      ${items.map(([v, ic, l]) => `<button class="nav-item${S.view === v ? " active" : ""}" onclick="A.go('${v}')"><span class="ic">${icon(v)}</span>${t(l)}</button>`).join("")}
+      ${items.map(([v, ic, l]) => `<button class="nav-item${S.view === v ? " active" : ""}" onclick="A.go('${v}')"><span class="ic">${icon(v)}</span>${t(l)}${navBadgeHtml(v)}</button>`).join("")}
       <div class="spacer"></div>
       <div class="me"><b>${esc(S.profile.full_name || S.profile.username)}</b>${roleName}
         <button class="tg-link${S.profile.tg_chat_id ? " on" : ""}" onclick="A.tgPanel()">${icon("tg")} ${S.profile.tg_chat_id ? t("Telegram ulangan") : t("Telegram'ni ulash")}</button>
+        <button class="tg-link" onclick="A.pwForm(false)">🔑 ${t("Parolni o'zgartirish")}</button>
         <div class="row" style="margin-top:10px;justify-content:space-between">${langSwitch()}
         <button class="btn sm out" onclick="A.logout()">${t("Chiqish")}</button></div>
       </div>
@@ -267,11 +274,12 @@ function render() {
         ${!S.online ? `<div class="banner warn">📴 ${t("Internet yo'q. Belgilashlar telefonda saqlanadi va aloqa tiklanganda yuboriladi.")}</div>` : ""}
         ${qn ? `<div class="banner info">⏳ ${qn} ${t("ta yuborilmagan yozuv navbatda")} <button class="btn sm" onclick="A.flushQueue()">${t("Yuborish")}</button></div>` : ""}
         ${adminBanners()}
+        <div id="task-banner">${taskBannerHtml()}</div>
         <div id="view">${renderView()}</div>
       </div>
     </div>
     <nav class="bottom-nav">
-      ${mobileItems.map(([v, ic, l]) => `<button class="${S.view === v ? "active" : ""}" onclick="A.go('${v}')"><span class="ic">${icon(v)}</span>${t(l)}</button>`).join("")}
+      ${mobileItems.map(([v, ic, l]) => `<button class="${S.view === v ? "active" : ""}" onclick="A.go('${v}')"><span class="ic">${icon(v)}</span>${t(l)}${navBadgeHtml(v)}</button>`).join("")}
       ${items.length > 4 ? `<button onclick="A.openMenu()"><span class="ic">${icon("menu")}</span>${t("Yana")}</button>` : ""}
     </nav>
   </div>`;
@@ -282,8 +290,9 @@ function openMenu() {
   const items = navItems();
   openModal(modalHead(esc(S.profile.full_name || S.profile.username)) +
     `<div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">${items.map(([v, ic, l]) =>
-      `<button class="btn" style="justify-content:flex-start;padding:12px" onclick="A.go('${v}')">${icon(v)} ${t(l)}</button>`).join("")}</div>
+      `<button class="btn" style="justify-content:flex-start;padding:12px" onclick="A.go('${v}')">${icon(v)} ${t(l)}${navBadgeHtml(v)}</button>`).join("")}</div>
      <button class="btn block" style="margin-top:14px;justify-content:flex-start;padding:12px" onclick="A.tgPanel()">${icon("tg")} ${t("Telegram bildirishnomalari")}${S.profile.tg_chat_id ? ` <span class="chip ok" style="margin-left:auto">${t("ulangan")}</span>` : ""}</button>
+     <button class="btn block" style="margin-top:8px;justify-content:flex-start;padding:12px" onclick="A.pwForm(false)">🔑 ${t("Parolni o'zgartirish")}</button>
      <button class="btn danger block" style="margin-top:8px" onclick="A.logout()">${t("Chiqish")}</button>`);
 }
 // ---------------------------------------------------------------- shaxsiy Telegram bildirishnomalari
@@ -295,6 +304,7 @@ const TG_WHAT = {
   bolim_boshligi: "Hamma bo'limlar bo'yicha kunlik hisobot.",
   admin: "Hamma bo'limlar bo'yicha kunlik hisobot.",
   tabelchi: "Hozircha bu rol uchun avtomatik bildirishnoma yo'q.",
+  xodim: "So'rovlaringiz (ta'til, smena almashtirish) tasdiqlanganda yoki rad etilganda xabar.",
   viewer: "Hozircha bu rol uchun avtomatik bildirishnoma yo'q."
 };
 async function tgPanel() {
@@ -305,6 +315,7 @@ async function tgPanel() {
     <div class="muted small" style="margin-bottom:12px">${t(TG_WHAT[p.role] || TG_WHAT.viewer)}</div>
     ${linked ? `<div class="banner ok" style="margin-bottom:12px">✅ ${t("Telegram ulangan. Xabarlar shu bot orqali keladi.")}</div>
       <label class="row" style="margin-bottom:14px"><input type="checkbox"${p.tg_notify ? " checked" : ""} onchange="A.tgNotify(this.checked)"> ${t("Bildirishnomalarni olish")}</label>
+      ${tgKindsHtml(p)}
       <div class="row"><button class="btn" onclick="A.tgTest()">🔔 ${t("Sinov xabari")}</button><button class="btn danger" onclick="A.tgUnlink()">${t("Uzish")}</button></div>`
     : TG ? `<button class="btn primary block" onclick="A.tgLink()">${icon("tg")} ${t("Shu Telegram'ni ulash")}</button>`
     : `<ol class="steps">
@@ -312,6 +323,24 @@ async function tgPanel() {
         <li>${t("Bot ichidagi pastki chap \"Davomat\" tugmasini bosing va login-parolingiz bilan kiring.")}</li>
         <li>${t("Ilova Telegram'ni avtomatik ulaydi va bot sizga \"bildirishnomalar ulandi\" deb yozadi.")}</li>
       </ol>${!bot ? `<div class="muted small">${t("Bot nomini administrator Sozlamalarda kiritadi.")}</div>` : ""}`}`);
+}
+// Xabar turlari: foydalanuvchi qaysilarini olishni o'zi tanlaydi
+const TG_KINDS = [
+  ["hisobot", "Kunlik va smena hisobotlari"],
+  ["eslatma", "Davomat topshirish eslatmalari"],
+  ["jarayon", "Kun topshirildi / tasdiqlandi, erta ketish, grafik e'loni"],
+  ["vazifa", "Vazifalar: yangi vazifa, muddat, eslatma"]
+];
+function tgKindsHtml(p) {
+  const mute = p.tg_mute || [];
+  const kinds = TG_KINDS.filter(([k]) => k !== "vazifa" || TASK_ROLES.includes(p.role));
+  return `<div class="field" style="margin-bottom:14px"><label>${t("Qaysi xabarlarni olasiz")}</label>
+    ${kinds.map(([k, l]) => `<label class="row" style="font-weight:500;margin-bottom:6px"><input type="checkbox"${mute.includes(k) ? "" : " checked"} onchange="A.tgKind('${k}',this.checked)"> ${t(l)}</label>`).join("")}</div>`;
+}
+async function tgKind(kind, on) {
+  const cur = new Set(S.profile.tg_mute || []); on ? cur.delete(kind) : cur.add(kind);
+  try { await q(sb.rpc("set_tg_mute", { p_mute: [...cur] })); S.profile.tg_mute = [...cur]; toast("✅ " + t("Saqlandi")); }
+  catch (e) { toast(/set_tg_mute|schema cache/i.test(String(e.message)) ? t("Avval 16_vazifalar_telegram.sql ni ishga tushiring") : errMsg(e), 4500); tgPanel(); }
 }
 async function tgLink(silent) {
   if (!TG) return;
@@ -339,6 +368,9 @@ function renderView() {
   switch (S.view) {
     case "dash": return renderDash();
     case "mark": return renderMark();
+    case "tasks": return renderTasks();
+    case "requests": return renderRequests();
+    case "my": return renderMy();
     case "ready": return renderReady();
     case "employees": return renderEmployees();
     case "tabel": return renderTabel();
@@ -356,6 +388,9 @@ function loadView() {
   switch (S.view) {
     case "dash": return loadDash();
     case "mark": return loadDay();
+    case "tasks": return loadTasks();
+    case "requests": return loadRequests();
+    case "my": return loadMy();
     case "ready": return loadReady();
     case "tabel": return loadTabel();
     case "leaves": return loadLeaves();

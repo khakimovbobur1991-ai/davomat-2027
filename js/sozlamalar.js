@@ -12,7 +12,7 @@ async function loadAudit() {
 }
 function auditDesc(a) {
   const n = a.new_data || {}, o = a.old_data || {};
-  const tbl = { attendance: t("Davomat"), employees: t("Xodim"), sections: t("Uchastka"), departments: t("Bo'lim"), leaves: t("Ta'til"), day_reports: t("Kunlik hisobot"), profiles: t("Foydalanuvchi"), settings: t("Sozlama"), reasons: t("Sabab") }[a.table_name] || a.table_name;
+  const tbl = { attendance: t("Davomat"), employees: t("Xodim"), sections: t("Uchastka"), departments: t("Bo'lim"), leaves: t("Ta'til"), day_reports: t("Kunlik hisobot"), profiles: t("Foydalanuvchi"), tasks: t("Vazifa"), settings: t("Sozlama"), reasons: t("Sabab") }[a.table_name] || a.table_name;
   let what = "";
   if (a.table_name === "attendance") { const e = empById(n.employee_id || o.employee_id); what = `${e ? e.full_name : ""} · ${disp(n.date || o.date)} · ${o.status ? esc(o.status) + " → " : ""}${esc(n.status || "")}`; }
   else if (a.table_name === "day_reports") { const s = secById(n.section_id || o.section_id); what = `${s ? s.name : ""} · ${disp(n.date || o.date)} · ${esc(n.status || "")}`; }
@@ -48,9 +48,11 @@ function renderSettings() {
   const head = `<div class="page-head"><div><h1>${t("Sozlamalar")}</h1></div></div>`;
   if (!st) return head + `<div class="spinner"></div>`;
   const tgReady = st._token !== null;
-  return head + `
+  const tab = S.stTab || "umumiy", sh = k => tab === k ? "" : ' style="display:none"';
+  const tabs = [["umumiy", "🏢 " + t("Umumiy")], ["telegram", "✈️ Telegram"], ["zaxira", "💾 " + t("Zaxira")], ["sabab", "🏷️ " + t("Sabablar")]];
+  return head + `<div class="seg" style="margin-bottom:14px">${tabs.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" onclick="A.stTab('${k}')">${l}</button>`).join("")}</div>
   <div class="grid g2">
-  <div class="card"><h2 style="margin-bottom:12px">🏢 ${t("Umumiy")}</h2>
+  <div class="card"${sh("umumiy")}><h2 style="margin-bottom:12px">🏢 ${t("Umumiy")}</h2>
     <div class="field"><label>${t("Korxona nomi (hisobotlarda)")}</label><input class="input" id="st-company" value="${esc(st.company_name || "")}"></div>
     <div class="field"><label>${t("Necha kun ketma-ket sababsiz kelmasa ogohlantirilsin")}</label><input class="input" type="number" min="1" max="30" id="st-streak" value="${esc(st.streak_days || 3)}"></div>
     <div class="grid g2">
@@ -61,7 +63,7 @@ function renderSettings() {
     <div class="field"><label>${t("To'liq ish kuni (soat, tabel uchun)")}</label><input class="input" type="number" min="1" max="24" step="0.5" id="st-work-hours" value="${esc(st.work_hours || 11)}"></div>
     <button class="btn primary" onclick="A.saveSettings()">${t("Saqlash")}</button>
   </div>
-  <div class="card"><h2 style="margin-bottom:6px">✈️ Telegram</h2>
+  <div class="card"${sh("telegram")}><h2 style="margin-bottom:6px">✈️ Telegram</h2>
     ${!tgReady ? `<div class="banner warn">${t("Telegram qismi o'rnatilmagan: 02_telegram.sql faylini Supabase'da ishga tushiring.")}</div>` : ""}
     <ol class="steps small muted" style="margin:0 0 12px">
       <li>${t("@BotFather orqali bot yarating, tokenni va bot nomini shu yerga kiriting.")}</li>
@@ -78,18 +80,24 @@ function renderSettings() {
       <div class="field"><label>${t("Guruhga eslatma vaqti")}</label><input class="input" type="time" id="st-remind" value="${esc(st.reminder_time || "")}"></div>
       <div class="field"><label>${t("Kunduzgi smena eslatmasi (shaxsan)")}</label><input class="input" type="time" id="st-remind-day" value="${esc(st.remind_day_time || "")}"></div>
       <div class="field"><label>${t("Tungi smena eslatmasi (shaxsan)")}</label><input class="input" type="time" id="st-remind-night" value="${esc(st.remind_night_time || "")}"></div>
+      <div class="field"><label>${t("Vazifalar eslatmasi (har kuni)")}</label><input class="input" type="time" id="st-remind-task" value="${esc(st.task_remind_time || "")}"></div>
     </div>
     <div class="muted small" style="margin:-4px 0 12px">${t("Vaqtni bo'sh qoldirsangiz, o'sha xabar yuborilmaydi.")}</div>
     <div class="row"><button class="btn primary" onclick="A.saveTelegram()">${t("Saqlash")}</button><button class="btn" onclick="A.testReport()">📨 ${t("Hozir hisobot yuborish")}</button><button class="btn" onclick="A.testShiftReport()">🔄 ${t("Smena hisobotini yuborish")}</button></div>
   </div>
   </div>
-  ${tgLogCard(st)}
-  <div class="card"><h2 style="margin-bottom:6px">💾 ${t("Zaxira nusxa")}</h2>
+  <div${sh("telegram")}>${tgLogCard(st)}</div>
+  <div class="card"${sh("zaxira")}><h2 style="margin-bottom:6px">💾 ${t("Zaxira nusxa")}</h2>
     <div class="muted small" style="margin-bottom:12px">${t("Barcha ma'lumotlar (xodimlar, davomat, ta'tillar, tuzilma, sozlamalar va h.k.) bitta faylga yuklab olinadi. Oyiga kamida bir marta oling va faylni kompyuter yoki fleshkada saqlang.")}
       ${st.last_backup_at ? `<br>${t("Oxirgi zaxira nusxa")}: <b>${new Date(st.last_backup_at).toLocaleString(S.lang === "ru" ? "ru-RU" : "uz-UZ", { timeZone: C.TIMEZONE })}</b>` : ""}</div>
     <button class="btn primary" onclick="A.backupNow()">💾 ${t("Zaxira nusxa olish")}</button>
   </div>
-  <div class="card"><h2 style="margin-bottom:12px">🏷️ ${t("Sabab kodlari")}</h2>
+  <div class="card"${sh("zaxira")}><h2 style="margin-bottom:6px">🗄️ ${t("Avtomatik zaxira (bazada)")}</h2>
+    <div class="muted small" style="margin-bottom:10px">${t("Har yakshanba tunda baza o'zi nusxa oladi, oxirgi 6 tasi saqlanadi. Bu nusxa shu bazaning ichida turadi: tasodifan o'chirib yuborilgan ma'lumotni qaytarishga yordam beradi, lekin baza butunlay yo'qolsa saqlamaydi. Shuning uchun faylni ham vaqti-vaqti bilan yuklab oling.")}</div>
+    <div id="bk-list">${S.backups === undefined ? `<div class="spinner"></div>` : backupListHtml()}</div>
+    <button class="btn" style="margin-top:10px" onclick="A.backupServer()">+ ${t("Hozir nusxa olish")}</button>
+  </div>
+  <div class="card"${sh("sabab")}><h2 style="margin-bottom:12px">🏷️ ${t("Sabab kodlari")}</h2>
     <div class="table-wrap"><table><thead><tr><th>${t("Kod")}</th><th>${t("Nomi (uz)")}</th><th>${t("Nomi (ru)")}</th><th>${t("Rang")}</th><th>${t("Kelmaganlik")}</th><th title="${t("Absentizmga kiradi (rejasiz yo'qlik)")}">${t("Rejasiz")}</th><th>${t("Faol")}</th></tr></thead><tbody>
     ${S.reasons.map(r => `<tr><td><span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span></td>
       <td><input class="input" value="${esc(r.name_uz)}" onchange="A.updReason(${jsq(r.code)},'name_uz',this.value)"></td>
@@ -105,7 +113,7 @@ function renderSettings() {
 function tgLogCard(st) {
   const L = st._log;
   if (!L) return "";
-  const kinds = { guruh: "Guruh", hisobot: "Hisobot", eslatma: "Eslatma", topshirildi: "Topshirildi", tasdiqlandi: "Tasdiqlandi", sinov: "Sinov", ulanish: "Ulanish" };
+  const kinds = { guruh: "Guruh", hisobot: "Hisobot", eslatma: "Eslatma", topshirildi: "Topshirildi", tasdiqlandi: "Tasdiqlandi", sinov: "Sinov", ulanish: "Ulanish", vazifa: "Vazifa", vazifa_eslatma: "Vazifa eslatmasi", erta_ketish: "Erta ketish", smena_hisobot: "Smena hisoboti", grafik: "Grafik" };
   const ERR_HELP = [[/chat not found/i, "Chat topilmadi: chat ID noto'g'ri yoki bot guruhda yo'q."], [/bot was kicked|not a member/i, "Bot guruhdan chiqarilgan — qayta qo'shing."],
     [/blocked by the user/i, "Foydalanuvchi botni bloklagan."], [/Unauthorized/i, "Bot tokeni noto'g'ri — yangidan kiriting."], [/can't initiate|bot can't/i, "Foydalanuvchi botda START ni bosmagan."],
     [/upgraded to a supergroup/i, "Guruh supergroup'ga aylangan — yangi chat ID avtomatik yozildi, qayta yuboring."]];
@@ -120,7 +128,7 @@ function tgLogCard(st) {
 async function setSetting(key, value) { await q(sb.from("settings").upsert({ key, value: value == null ? "" : String(value) })); S.settings[key] = value; }
 // ---------- Zaxira nusxa (JSON fayl)
 const BACKUP_TABLES = ["departments", "sections", "employees", "profiles", "profile_sections", "reasons", "attendance", "day_reports", "leaves",
-  "shift_calendar", "early_leaves", "employee_awards", "employee_uniforms", "settings", "audit_log"];
+  "shift_calendar", "early_leaves", "employee_awards", "employee_uniforms", "tasks", "task_assignees", "settings", "audit_log"];
 async function backupNow() {
   if (TG) {
     if (await ask(t("Telegram ichida faylni yuklab bo'lmaydi. Ilovani brauzerda ochasizmi?"))) { try { TG.openLink(location.href.split("#")[0]); } catch (e) { } }
@@ -130,7 +138,7 @@ async function backupNow() {
   const out = { app: "Davomat 2027", created_at: new Date().toISOString(), created_by: S.profile.username, tables: {} };
   const failed = [];
   for (const tb of BACKUP_TABLES) {
-    const ord = { settings: "key", reasons: "code", profile_sections: "profile_id", shift_calendar: "date" }[tb] || "id";
+    const ord = { settings: "key", reasons: "code", profile_sections: "profile_id", shift_calendar: "date", task_assignees: "task_id" }[tb] || "id";
     try { out.tables[tb] = await fetchAll(() => sb.from(tb).select("*").order(ord)); }
     catch (e) { failed.push(tb); }
   }
@@ -179,6 +187,7 @@ async function saveTelegram() {
     await setSetting("reminder_time", document.getElementById("st-remind").value);
     await setSetting("remind_day_time", document.getElementById("st-remind-day").value);
     await setSetting("remind_night_time", document.getElementById("st-remind-night").value);
+    if (document.getElementById("st-remind-task")) await setSetting("task_remind_time", document.getElementById("st-remind-task").value);
     await setSetting("telegram_bot_username", document.getElementById("st-bot").value.trim().replace(/^@/, "").replace(/^https?:\/\/t\.me\//, ""));
     S.botName = undefined;
     const res = await q(sb.rpc("reschedule_telegram"));
@@ -259,4 +268,26 @@ async function runImport() {
     for (let i = 0; i < payload.length; i += 200) await q(sb.from("employees").upsert(payload.slice(i, i + 200), { onConflict: "tabel" }));
     await loadBase(); closeModal(); rerenderView(); toast(`✅ ${payload.length} ${t("ta xodim import qilindi")}`, 4000);
   } catch (e) { toast(errMsg(e), 5000); }
+}
+
+// ---------- bo'limlar va bazadagi zaxiralar
+function stTab(k) { S.stTab = k; rerenderView(); if (k === "zaxira") loadBackups(); }
+async function loadBackups() {
+  try { S.backups = (await q(sb.rpc("list_backups"))) || []; } catch (e) { S.backups = null; }
+  const el = document.getElementById("bk-list"); if (el) el.innerHTML = backupListHtml();
+}
+function backupListHtml() {
+  if (S.backups === null) return `<div class="muted small">${t("Avval 17_xavfsizlik_zaxira_sorovlar.sql ni ishga tushiring")}</div>`;
+  if (!S.backups.length) return `<div class="muted small">${t("Hali nusxa yo'q")}</div>`;
+  return S.backups.map(b => `<div class="row" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--line-soft)"><span>${stamp(b.created_at)} <span class="chip grey">${esc(b.kind)}</span> <span class="muted small">${Math.max(1, Math.round(b.bytes / 1024))} KB</span></span><button class="btn sm" onclick="A.backupDownload(${b.id})">⬇️</button></div>`).join("");
+}
+async function backupServer() {
+  try { await q(sb.rpc("make_backup", { p_kind: "qo'lda" })); toast("✅ " + t("Nusxa olindi")); loadBackups(); } catch (e) { toast(errMsg(e), 4000); }
+}
+async function backupDownload(id) {
+  try {
+    const data = await q(sb.rpc("get_backup", { p_id: id }));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+    a.download = "davomat-zaxira-" + id + ".json"; document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { toast(errMsg(e)); }
 }

@@ -31,16 +31,18 @@ async function loadDay() {
   S.day.loading = true; rerenderView();
   const emps = dayEmployees(); const ids = emps.map(e => e.id);
   try {
-    const [att, lv, rep, cal, early] = await Promise.all([
+    const [att, lv, rep, cal, early, helpers] = await Promise.all([
       ids.length ? q(sb.from("attendance").select("*").eq("date", S.date).in("employee_id", ids)) : [],
       ids.length ? q(sb.from("leaves").select("*").lte("date_from", S.date).gte("date_to", S.date).in("employee_id", ids)) : [],
       q(sb.from("day_reports").select("*").eq("section_id", S.sectionId).eq("date", S.date).maybeSingle()),
       q(sb.from("shift_calendar").select("*").eq("date", S.date)),
-      ids.length ? q(sb.from("early_leaves").select("*").eq("date", S.date).in("employee_id", ids)).catch(() => []) : []
+      ids.length ? q(sb.from("early_leaves").select("*").eq("date", S.date).in("employee_id", ids)).catch(() => []) : [],
+      q(sb.rpc("day_helpers", { p_section: S.sectionId, p_date: S.date })).catch(() => [])
     ]);
+    S.day.helpers = helpers || [];
     S.day.early = Object.fromEntries((early || []).map(x => [x.employee_id, x]));
     const rows = {};
-    att.forEach(a => rows[a.employee_id] = { status: a.status, late_hours: a.late_hours, note: a.note || "", shift_time: a.shift_time, updated_at: a.updated_at });
+    att.forEach(a => rows[a.employee_id] = { status: a.status, late_hours: a.late_hours, note: a.note || "", shift_time: a.shift_time, updated_at: a.updated_at, help: a.is_help });
     const leaves = {}; lv.forEach(l => leaves[l.employee_id] = l);
     // Rejalashtirilgan ta'tillarni avtomatik to'ldirish
     Object.values(leaves).forEach(l => { if (!rows[l.employee_id]) rows[l.employee_id] = { status: l.reason_code, late_hours: null, note: "", auto: true }; });
@@ -74,6 +76,56 @@ function isWorkingToday(e) {
   if (!Object.keys(cal).length || e.shift === "K" || e.shift === "C") return true;
   return cal[e.shift] ? cal[e.shift] !== "dam" : true;
 }
+// Damdagi smenadan yordamga chiqqan: boshqa uchastkaning shu kuni dam olayotgan xodimi bizga yordamga chiqdi.
+// Yozuv maxsus funksiyalar orqali o'tadi (xodimning o'z uchastkasi huquqlariga tegilmaydi).
+function isHelp(e, r) { return !!(r && r.help); }
+async function helpForm() {
+  openModal(modalHead("🆘 " + t("Yordamga chiqqan xodim"), `${disp(S.date)} · ${t("shu bo'limning boshqa smenalarida bugun dam olayotganlar")}`) + `<div class="spinner"></div>`);
+  try {
+    S.day.helpCands = await q(sb.rpc("help_candidates", { p_section: S.sectionId, p_date: S.date }));
+  } catch (e) {
+    const m = String(e.message || e);
+    openModal(modalHead("🆘 " + t("Yordamga chiqqan xodim"), "") + `<div class="empty">${/help_candidates|schema cache/i.test(m) ? t("Avval 15_yordamga_chiqish.sql ni ishga tushiring") : esc(errMsg(e))}</div>`); return;
+  }
+  const list = S.day.helpCands;
+  openModal(modalHead("🆘 " + t("Yordamga chiqqan xodim"), `${disp(S.date)} · ${t("shu bo'limning boshqa smenalarida bugun dam olayotganlar")}`) + (list.length ? `
+    <input class="input" id="help-q" placeholder="${t("Ism yoki tabel raqami")}" oninput="A.helpFilter(this.value)" style="margin-bottom:10px">
+    <div id="help-list" class="emp-list" style="max-height:50vh;overflow:auto">${helpItems(list, "")}</div>
+    <div class="muted small" style="margin-top:10px">${t("Tanlangan xodim «Keldi» deb belgilanadi va shu uchastkaning yordamchilari ro'yxatiga qo'shiladi. Kechikkan bo'lsa, keyin uni bosib kechikish soatini kiriting.")}</div>`
+    : `<div class="empty">${t("Hozir yordamga chiqarish mumkin bo'lgan xodim yo'q: boshqa smenalar shu kuni ishda yoki smena grafigi kiritilmagan.")}</div>`));
+}
+function helpItems(list, qv) {
+  const k = String(qv || "").toLowerCase().trim();
+  const rows = list.filter(e => !k || e.full_name.toLowerCase().includes(k) || String(e.tabel).toLowerCase().includes(k));
+  return rows.length ? rows.map(e => `<div class="emp" onclick="A.addHelper(${e.employee_id})"><span class="sh">${esc(e.shift)}</span><span class="tab">${esc(e.tabel)}</span><span class="nm">${esc(e.full_name)} <span class="muted small">· ${esc(e.section_name)}</span></span><span class="chip grey">${t("dam")}</span></div>`).join("") : `<div class="empty">${t("Xodim topilmadi")}</div>`;
+}
+function helpFilter(v) { const el = document.getElementById("help-list"); if (el) el.innerHTML = helpItems(S.day.helpCands || [], v); }
+async function addHelper(empId, late, note) {
+  try {
+    await q(sb.rpc("set_help", { p_section: S.sectionId, p_date: S.date, p_employee: empId, p_shift_time: S.shiftTime || "kunduzgi", p_late: late || null, p_note: note || null }));
+    haptic("success"); closeModal(); toast("🆘 " + t("Yordamga chiqqan qo'shildi")); loadDay();
+  } catch (e) { toast(errMsg(e), 4000); }
+}
+function helperForm(empId) {
+  const h = (S.day.helpers || []).find(x => x.employee_id === empId); if (!h) return;
+  openModal(modalHead("🆘 " + esc(h.full_name), `${esc(h.tabel)} · ${esc(h.section_name)}`) + `
+    <div class="grid g2">
+      <div class="field"><label>⏱ ${t("Kechikish (soat)")}</label><input class="input" id="hp-late" type="number" min="0" max="24" step="0.5" value="${h.late_hours || ""}" placeholder="${t("faqat kechikkanda")}"></div>
+      <div class="field"><label>${t("Izoh")}</label><input class="input" id="hp-note" value="${esc(h.note || "")}" maxlength="200"></div>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <button class="btn danger" onclick="A.removeHelper(${empId})">${t("Olib tashlash")}</button>
+      <button class="btn primary" onclick="A.saveHelper(${empId})">${t("Saqlash")}</button>
+    </div>`);
+}
+function saveHelper(empId) {
+  const l = document.getElementById("hp-late").value, n = document.getElementById("hp-note").value.trim();
+  addHelper(empId, l === "" ? null : Math.max(0, Math.min(24, parseFloat(l))), n);
+}
+async function removeHelper(empId) {
+  try { await q(sb.rpc("remove_help", { p_section: S.sectionId, p_date: S.date, p_employee: empId })); closeModal(); toast(t("O'chirildi")); loadDay(); }
+  catch (e) { toast(errMsg(e), 4000); }
+}
 function renderMark() {
   const secs = isMuhandis() && S.day.calAll ? visibleSections().filter(s => S.employees.some(e => e.active && e.section_id === s.id && onDuty(e))) : visibleSections();
   if (isMuhandis() && !S.profile.shift) return `<div class="page-head"><h1>${t("Davomat")}</h1></div><div class="card empty">${t("Sizga hali smena (A, B yoki D) belgilanmagan. Administratorga murojaat qiling.")}</div>`;
@@ -88,8 +140,8 @@ function renderMark() {
   const hidden = all.length - emps.length;
   const ro = dayReadonly();
   let pres = 0, late = 0, abs = 0, unmarked = 0;
-  emps.forEach(e => { const r = S.day.rows[e.id]; if (!r) { unmarked++; return; } const rs = S.reasonMap[r.status]; if (!rs) return; if (rs.is_late) late++; if (rs.is_absence) abs++; else pres++; });
-  const marked = emps.length - unmarked;
+  emps.forEach(e => { const r = S.day.rows[e.id]; if (!r) { if (isWorkingToday(e)) unmarked++; return; } const rs = S.reasonMap[r.status]; if (!rs) return; if (rs.is_late) late++; if (rs.is_absence) abs++; else pres++; });
+  const marked = emps.filter(e => S.day.rows[e.id]).length;
   const vac = Math.max(0, (sec ? sec.slots : 0) - all.length);
   const rep = S.day.report;
   const repBar = rep && rep.status === "approved"
@@ -99,14 +151,16 @@ function renderMark() {
         ${canApprove() ? `<button class="btn sm ok" onclick="A.approve(true)">✓ ${t("Tasdiqlash")}</button>` : ""}</div>`
       : `<div class="status-bar" style="background:var(--warn-soft);color:#7a4a00">${t("Hali topshirilmagan")}</div>`;
 
-  const list = S.day.loading ? `<div class="spinner"></div>` : !emps.length ? `<div class="empty">${t("Bu uchastkada xodim yo'q")}</div>` :
-    `<div class="emp-list">${emps.map(e => {
+  const qv = (S.day.q || "").trim().toLowerCase();
+  const shown = qv ? emps.filter(e => e.full_name.toLowerCase().includes(qv) || String(e.tabel).toLowerCase().includes(qv)) : emps;
+  const list = S.day.loading ? `<div class="spinner"></div>` : !emps.length ? `<div class="empty">${t("Bu uchastkada xodim yo'q")}</div>` : !shown.length ? `<div class="empty">${t("Topilmadi")}</div>` :
+    `<div class="emp-list">${shown.map(e => {
       const r = S.day.rows[e.id]; const rs = r && S.reasonMap[r.status];
       const cls = !r ? " unmarked" : rs && rs.is_late ? " late" : rs && rs.is_absence ? " absent" : "";
       const lv = S.day.leaves[e.id];
       return `<div class="emp${cls}" onclick="${ro ? `A.openEmployee(${e.id})` : `A.pick(${e.id})`}">
         <span class="sh">${esc(e.shift)}</span><span class="tab">${esc(e.tabel)}</span>
-        <span class="nm">${esc(e.full_name)}${lv ? ` <span class="chip brand">🏖️ ${t("reja")}</span>` : ""}${r && r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</span>
+        <span class="nm">${esc(e.full_name)}${lv ? ` <span class="chip brand">🏖️ ${t("reja")}</span>` : ""}${isHelp(e, r) ? ` <span class="chip warn">🆘 ${t("yordam")}</span>` : ""}${r && r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</span>
         ${(S.day.early || {})[e.id] ? `<span class="chip warn el-chip" title="${esc(S.day.early[e.id].reason)}">🚪 ${esc(String(S.day.early[e.id].left_at).slice(0, 5))}${S.day.early[e.id].hours ? ` · −${S.day.early[e.id].hours}${t("s")}` : ""}</span>` : ""}
         ${r ? `<span class="pill" style="background:${rColor(r.status)}">${esc(r.status === "K" ? "✓ " + t("Keldi") : r.status === "VAQT" ? "⏱ " + (r.late_hours ? r.late_hours + " " + t("soat") : t("Kechikdi")) : r.status)}</span>`
           : `<span class="chip grey">${t("belgilanmagan")}</span>`}
@@ -136,6 +190,7 @@ function renderMark() {
     <div class="kpi bad"><div class="v">${abs}</div><div class="l">${t("Kelmadi")}</div></div>
     <div class="kpi brand"><div class="v">${pct(pres, marked)}%</div><div class="l">${t("Davomat")}</div></div>
     <div class="kpi"><div class="v">${vac}</div><div class="l">${t("Vakant")}</div></div>
+    ${(S.day.helpers || []).length ? `<div class="kpi warn"><div class="v">${S.day.helpers.length}</div><div class="l">🆘 ${t("Yordamga")}</div></div>` : ""}
     ${boardBar(pres - late, late, abs, unmarked)}
   </div>
   ${!ro && unmarked && !(rep && rep.status === "approved") ? `<div class="banner info quick-hint">⚡ ${t("Faqat kelmagan va kechikkanlarni bosib belgilang. Qolganlarni pastdagi tugma bir bosishda «Keldi» qiladi.")}</div>` : ""}
@@ -145,11 +200,18 @@ function renderMark() {
       <div class="row">
         ${hidden ? `<button class="btn sm" onclick="A.toggleAll()">${t("Dam olayotganlarni ko'rsatish")} (${hidden})</button>` : S.showAll ? `<button class="btn sm" onclick="A.toggleAll()">${t("Faqat bugun ishdagilar")}</button>` : ""}
         ${canEarly() ? `<button class="btn sm" onclick="A.earlyForm()">🚪 ${t("Erta ketdi")}</button>` : ""}
+        ${!ro && !isMuhandis() ? `<button class="btn sm" onclick="A.helpForm()">🆘 ${t("Yordamga chiqqan")}</button>` : ""}
+        ${!ro && unmarked && !(rep && rep.status === "approved") ? `<button class="btn sm" onclick="A.copyYesterday()" title="${t("Kecha kelmagan deb belgilanganlarni (kasallik, ta'til...) bugunga ko'chirish")}">↺ ${t("Kechagidek")}</button>` : ""}
         ${!ro && unmarked ? `<button class="btn sm" onclick="A.allPresent()">✓ ${t("Qolganlar keldi")} (${unmarked})</button>` : ""}
       </div>
     </div>
+    ${emps.length > 7 ? `<input class="input" id="mk-q" style="margin-bottom:10px" placeholder="🔍 ${t("Ism yoki tabel")}" value="${esc(S.day.q || "")}" oninput="A.markSearch(this.value)">` : ""}
     ${list}
   </div>
+  ${(S.day.helpers || []).length ? `<div class="card"><div class="card-head"><h2>🆘 ${t("Yordamga chiqqanlar")} <span class="chip brand">${S.day.helpers.length}</span></h2></div>
+    <div class="emp-list">${S.day.helpers.map(h => `<div class="emp${h.status === "VAQT" ? " late" : ""}" onclick="${ro ? "" : `A.helperForm(${h.employee_id})`}">
+      <span class="sh">${esc(h.shift)}</span><span class="tab">${esc(h.tabel)}</span><span class="nm">${esc(h.full_name)} <span class="muted small">· ${esc(h.section_name)}</span>${h.note ? ` <span class="muted small">· ${esc(h.note)}</span>` : ""}</span>
+      <span class="pill" style="background:${rColor(h.status)}">${h.status === "VAQT" ? "⏱ " + (h.late_hours ? h.late_hours + " " + t("soat") : t("Kechikdi")) : "✓ " + t("Keldi")}</span></div>`).join("")}</div></div>` : ""}
   ${!ro ? `<div class="sticky-actions">
     <button class="btn primary" onclick="A.saveDay(false)" ${S.day.loading ? "disabled" : ""}>${t("Saqlash")}</button>
     ${rep && rep.status === "approved" ? "" : unmarked
@@ -287,7 +349,7 @@ async function deleteEarly(id) {
   } catch (e) { toast(errMsg(e)); }
 }
 function markRestPresent() {
-  const all = dayEmployees().filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
+  const all = dayEmployees().filter(e => isWorkingToday(e) || S.day.rows[e.id]);
   let n = 0;
   all.forEach(e => { if (!S.day.rows[e.id]) { S.day.rows[e.id] = { status: "K", late_hours: null, note: "" }; n++; } });
   if (n) S.day.dirty = true;
@@ -296,7 +358,7 @@ function markRestPresent() {
 function allPresent() { markRestPresent(); haptic("success"); rerenderView(); }
 // Bir bosishda: belgilanmaganlar «Keldi» bo'ladi va kun topshiriladi
 async function restPresentSubmit() {
-  const all = dayEmployees().filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
+  const all = dayEmployees().filter(e => isWorkingToday(e) || S.day.rows[e.id]);
   const n = all.filter(e => !S.day.rows[e.id]).length;
   const absent = all.filter(e => S.day.rows[e.id]).length;
   if (!(await ask(`${n} ${t("xodim «Keldi» deb belgilanadi")}${absent ? `, ${absent} ${t("xodim belgingiz bilan qoladi")}` : ""}. ${t("Kun topshirilsinmi?")}`))) return;
@@ -343,7 +405,7 @@ async function saveDay(submit) {
     return { date, employee_id: e.id, status: r.status, late_hours: r.status === "VAQT" ? r.late_hours : null, note: r.note || null, shift_time: S.shiftTime };
   });
   if (submit) {
-    const visible = emps.filter(e => S.showAll || isWorkingToday(e) || S.day.rows[e.id]);
+    const visible = emps.filter(e => isWorkingToday(e) || S.day.rows[e.id]);
     const missing = visible.filter(e => !S.day.rows[e.id]).length;
     if (missing) {
       if (!(await ask(`${missing} ${t("xodim belgilanmagan. Ularni «Keldi» deb topshiraymi?")}`))) return;
@@ -370,4 +432,22 @@ async function saveDay(submit) {
 async function approve(yes) {
   try { await q(sb.rpc("approve_day", { p_section: S.sectionId, p_date: S.date, p_approve: yes })); toast(yes ? t("Tasdiqlandi") : t("Tasdiq bekor qilindi")); loadDay(); }
   catch (e) { toast(errMsg(e)); }
+}
+
+// ---------- qidiruv va «kechagidek»
+function markSearch(v) {
+  S.day.q = v; rerenderView();
+  const el = document.getElementById("mk-q"); if (el) { el.focus(); try { el.setSelectionRange(v.length, v.length); } catch (e) { } }
+}
+// Kecha kelmagan (kasallik, komandirovka va h.k.) deb belgilangan, bugun hali belgilanmagan xodimlarga o'sha holatni qo'yadi (saqlash tugmasi bosilgunча o'zgarmaydi)
+async function copyYesterday() {
+  const prev = addDays(S.date, -1), emps = dayEmployees().filter(e => isWorkingToday(e) && !S.day.rows[e.id]);
+  if (!emps.length) return;
+  try {
+    const rows = await q(sb.from("attendance").select("employee_id,status,note").eq("date", prev).in("employee_id", emps.map(e => e.id)));
+    let n = 0;
+    rows.forEach(r => { const rs = S.reasonMap[r.status]; if (rs && rs.is_absence && !S.day.rows[r.employee_id]) { S.day.rows[r.employee_id] = { status: r.status, late_hours: null, note: r.note || "" }; n++; } });
+    if (n) { S.day.dirty = true; rerenderView(); }
+    toast(n ? `↺ ${n} ${t("ta xodimga kechagi holat qo'yildi. Tekshirib, saqlang.")}` : t("Kecha kelmagan deb belgilangan xodim yo'q"), 4000);
+  } catch (e) { toast(errMsg(e)); }
 }

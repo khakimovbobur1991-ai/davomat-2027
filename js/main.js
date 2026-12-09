@@ -6,7 +6,7 @@
 // =====================================================================
 window.A = {
   go, setLang, login, logout, openMenu, closeModal, flushQueue,
-  tgPanel, tgLink, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, restPresentSubmit, earlyForm, saveEarly, deleteEarly, earlyCalc, forgotPass, pwDone, backupNow, pick, setStatus, clearStatus, saveDay, approve,
+  pwForm, pwSave, loadMy, myMonth, reqForm, reqKind, reqSend, reqCancel, loadRequests, reqAll, reqDecideForm, reqDecide, taskThread, taskComment, taskFilePick, taskFileOpen, taskFileDel, markSearch, copyYesterday, stTab, backupServer, backupDownload, tgPanel, tgKind, tgLink, loadTasks, taskTab, taskFilter, taskForm, taskQuickDue, taskToggle, taskPickFilter, taskPickAll, taskSave, taskDoneForm, taskDone, taskReopen, taskCancel, tgNotify, tgTest, tgUnlink, loadSettings, roleFields, pickShiftSecs, readyFilter, editAward, saveAward, deleteAward, editUniform, saveUniform, deleteUniform, setDate, setSection, setShiftTime, toggleAll, allPresent, restPresentSubmit, earlyForm, helpForm, helpFilter, addHelper, helperForm, saveHelper, removeHelper, saveEarly, deleteEarly, earlyCalc, forgotPass, pwDone, backupNow, pick, setStatus, clearStatus, saveDay, approve,
   loadDash, dashDate, openSectionDay,
   empFilter, editEmployee, saveEmployee, deleteEmployee, openEmployee, importEmployees, readImport, runImport,
   tabelMonth, tabelSetMonth, tabelFilter, exportTabel,

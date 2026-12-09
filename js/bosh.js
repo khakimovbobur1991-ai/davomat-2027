@@ -74,6 +74,7 @@ function renderDash() {
     <div class="kpi"><div class="v">${vac}</div><div class="l">${t("Vakant o'rinlar")}</div></div>
     ${boardBar(tot.pres - tot.late, tot.late, tot.abs, tot.emp - tot.mark)}
   </div>
+  ${attentionHtml(D, withEmp, submitted)}
   ${D.calNext ? `<div class="card row" style="border-color:#efd9a8;background:var(--signal-soft);justify-content:space-between">
     <span><b>${t("Keyingi oy smena grafigi hali tuzilmagan")}</b> <span class="muted small">(${monthName(D.calNext)})</span></span>
     <button class="btn primary" onclick="A.buildNextMonth('${D.calNext}')">${t("Grafikni tuzish")}</button></div>` : ""}

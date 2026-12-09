@@ -55,7 +55,10 @@ async function afterLogin() {
     await loadBase();
     const saved = lsGet("dv_view");
     S.view = navItems().some(n => n[0] === saved) ? saved : defaultView();
-    S.ready = true; render(); loadView(); flushQueue(); adminHealth();
+    // Telegram xabaridagi tugma: ?go=tasks — to'g'ridan-to'g'ri vazifalar sahifasiga
+    try { if (new URLSearchParams(location.search).get("go") === "tasks" && navItems().some(n => n[0] === "tasks")) S.view = "tasks"; } catch (e) { }
+    S.ready = true; render(); loadView(); flushQueue(); adminHealth(); loadTaskCounts();
+    if (S.profile.pw_changed_at === null) pwForm(true);   // administrator bergan parolni almashtirish majburiy
     // Telegram ichida ochilganda — shu Telegram'ni avtomatik ulash
     try { const u = TG && TG.initDataUnsafe && TG.initDataUnsafe.user; if (u && String(S.profile.tg_chat_id || "") !== String(u.id)) tgLink(true); } catch (e) { }
   } catch (e) {
@@ -64,8 +67,8 @@ async function afterLogin() {
   }
 }
 // ---------- Admin uchun tizim holati: SQL fayllar, zaxira nusxa, parol so'rovlari
-const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14"];
-const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql", "14": "14_davr_hisobot_reyting.sql" };
+const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18"];
+const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql", "14": "14_davr_hisobot_reyting.sql", "15": "15_yordamga_chiqish.sql", "16": "16_vazifalar_telegram.sql", "17": "17_xavfsizlik_zaxira_sorovlar.sql", "18": "18_xabarlar_korinishi.sql" };
 const BACKUP_DAYS = 30;
 async function adminHealth() {
   if (!isAdmin()) { S.health = null; return; }
@@ -75,6 +78,13 @@ async function adminHealth() {
   try { const r = await q(sb.from("settings").select("value").eq("key", "last_backup_at").maybeSingle()); h.backupAt = r && r.value ? r.value : null; } catch (e) { }
   try { h.pwReq = await q(sb.from("password_requests").select("*").is("handled_at", null).order("created_at", { ascending: false })); } catch (e) { h.pwReq = []; }
   S.health = h; render();
+  // Telegram xabaridagi «Ilovani ochish» tugmasi uchun ilova manzili (bir marta, o'zi yoziladi)
+  try {
+    if (!h.missing.includes("16") && location.protocol === "https:" && !/localhost|127\.0\.0\.1/.test(location.hostname)) {
+      const cur = await q(sb.from("settings").select("value").eq("key", "app_url").maybeSingle());
+      if (cur && !cur.value) await q(sb.from("settings").upsert({ key: "app_url", value: location.origin + location.pathname.replace(/[^/]*$/, "") }));
+    }
+  } catch (e) { }
 }
 function adminBanners() {
   const h = S.health; if (!h || !isAdmin()) return "";

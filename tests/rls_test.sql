@@ -48,7 +48,7 @@ insert into profile_sections(profile_id, section_id) values
 select vault.create_secret('123:TEST', 'telegram_bot_token');
 
 -- ---------- migratsiyalar jurnali
-select t_ok(array_length(applied_migrations(), 1) = 13, 'migratsiyalar jurnali: 13 ta fayl qayd etilgan');
+select t_ok(array_length(applied_migrations(), 1) = 17, 'migratsiyalar jurnali: 17 ta fayl qayd etilgan');
 
 -- ---------- usta1
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
@@ -157,3 +157,215 @@ reset role;
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
 select t_fails($$select * from period_report(current_date - 30, current_date)$$, 'usta davr hisobotini ko''ra olmaydi');
 reset role;
+
+-- ---------- 15: damdagi smenadan yordamga chiqqanlar
+reset role;
+insert into sections(department_id, name, usta_id) values ((select id from departments where name = 'UB'), 'UB-2', null);
+insert into employees(tabel, full_name, section_id, shift) values ('T4', 'Soli', (select id from sections where name = 'UB-2'), 'B');
+insert into shift_calendar(grafik, date, shift, shift_time) values
+  ('3', date '2027-02-10', 'B', 'dam'), ('3', date '2027-02-11', 'B', 'kunduzgi'), ('3', (now() at time zone 'Asia/Tashkent')::date - 3, 'B', 'dam')
+  on conflict (grafik, date, shift) do update set shift_time = excluded.shift_time;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select t_ok((select count(*) from help_candidates((select id from sections where name = 'UB-1'), date '2027-02-10') where employee_id = public.t_emp('T4')) = 1, 'dam olayotgan xodim nomzodlar ro''yxatida');
+select t_ok((select count(*) from help_candidates((select id from sections where name = 'UB-1'), date '2027-02-11')) = 0, 'ish kunida nomzod yo''q');
+select set_help((select id from sections where name = 'UB-1'), date '2027-02-10', public.t_emp('T4'), 'kunduzgi');
+select t_ok((select is_help from attendance where employee_id = public.t_emp('T4') and date = date '2027-02-10'), 'yordamga chiqqan belgilandi');
+select t_ok((select count(*) from day_helpers((select id from sections where name = 'UB-1'), date '2027-02-10')) = 1, 'uchastka yordamchilar ro''yxati');
+select t_ok((select help from period_report(date '2027-02-01', date '2027-02-28') where employee_id = public.t_emp('T4')) = 1, 'davr hisobotida yordam kuni hisoblandi');
+select set_help((select id from sections where name = 'UB-1'), date '2027-02-10', public.t_emp('T4'), 'kunduzgi', 2);
+select t_ok((select status from attendance where employee_id = public.t_emp('T4') and date = date '2027-02-10') = 'VAQT', 'yordamchi kechikdi deb belgilandi');
+select t_fails($$select set_help((select id from sections where name = 'UB-1'), date '2027-02-10', public.t_emp('T3'), 'kunduzgi')$$, 'boshqa bo''limdan yordamga kiritib bo''lmaydi');
+select t_fails($$select set_help((select id from sections where name = 'UB-1'), date '2027-02-11', public.t_emp('T4'), 'kunduzgi')$$, 'ish kunida yordamga kiritib bo''lmaydi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select set_help((select id from sections where name = 'UB-1'), (now() at time zone 'Asia/Tashkent')::date - 3, public.t_emp('T4'), 'kunduzgi');
+select t_ok((select count(*) from day_helpers((select id from sections where name = 'UB-1'), (now() at time zone 'Asia/Tashkent')::date - 3)) = 1, 'usta o''z uchastkasiga yordamchi kiritdi');
+select t_fails($$select set_help((select id from sections where name = 'PPS-1'), (now() at time zone 'Asia/Tashkent')::date - 3, public.t_emp('T4'), 'kunduzgi')$$, 'usta boshqa uchastkaga yordamchi kirita olmaydi');
+select remove_help((select id from sections where name = 'UB-1'), (now() at time zone 'Asia/Tashkent')::date - 3, public.t_emp('T4'));
+select t_ok((select count(*) from day_helpers((select id from sections where name = 'UB-1'), (now() at time zone 'Asia/Tashkent')::date - 3)) = 0, 'yordamchi olib tashlandi');
+reset role;
+
+-- ---------- 16: vazifalar va Telegram
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into auth.users(id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000b1', 'bolim@davomat.local', '{"full_name":"Bolim Boshligi"}'),
+ ('00000000-0000-0000-0000-0000000000b2', 'bolinma@davomat.local', '{"full_name":"Bolinma Boshligi"}');
+update profiles set role = 'bolim_boshligi', tg_chat_id = 333 where username = 'bolim';
+update profiles set role = 'bolinma_boshligi', tg_chat_id = 444 where username = 'bolinma';
+insert into profile_sections(profile_id, section_id) values ('00000000-0000-0000-0000-0000000000b2', (select id from sections where name = 'UB-1'));
+delete from net.calls;
+
+create or replace function public.t_task(p text) returns bigint language sql security definer set search_path = public as $$ select id from tasks where title = p $$;
+grant execute on function public.t_task(text) to authenticated;
+-- bo'lim boshlig'i: hamma quyidagilarga
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b1', false);
+select t_ok((select count(*) from task_targets()) = 5, 'bo''lim boshlig''i 5 ta quyi xodimni ko''radi (bo''linma, smena ustasi, 2 usta)');
+select t_ok((select count(*) from task_targets() where role in ('admin', 'bolim_boshligi', 'viewer')) = 0, 'bo''lim boshlig''i o''zidan yuqori/begona rollarni ko''rmaydi');
+select create_task('Ombor tekshiruvi', 'Hamma uchastkalarda', (now() at time zone 'Asia/Tashkent')::date + 2, time '17:00', 'muhim',
+  array['00000000-0000-0000-0000-00000000000e', '00000000-0000-0000-0000-000000000001']::uuid[]);
+select t_fails($$select create_task('Admin ga', null, current_date + 1, null, 'oddiy', array['00000000-0000-0000-0000-00000000000a']::uuid[])$$, 'bo''lim boshlig''i adminga vazifa buyura olmaydi');
+select t_fails($$select create_task('Eski', null, current_date - 2, null, 'oddiy', array['00000000-0000-0000-0000-000000000001']::uuid[])$$, 'o''tgan sanaga vazifa bo''lmaydi');
+select t_fails($$select create_task('', null, current_date + 1, null, 'oddiy', array['00000000-0000-0000-0000-000000000001']::uuid[])$$, 'bo''sh matn rad etiladi');
+select t_fails($$select create_task('Hech kim', null, current_date + 1, null, 'oddiy', array[]::uuid[])$$, 'ijrochisiz vazifa rad etiladi');
+select t_ok((select count(*) from task_list('given')) = 1, 'buyurgan vazifa «buyurganlar» ro''yxatida');
+select t_ok((select jsonb_array_length(assignees) from task_list('given') limit 1) = 2, 'ikki ijrochi ko''rinadi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Yangi vazifa%Ombor tekshiruvi%') = 1, 'faqat Telegram ulangan ijrochiga (smena ustasi) xabar ketdi');
+select t_ok((select body->'reply_markup' is null from net.calls where body->>'text' like '%Yangi vazifa%'), 'app_url yo''q — tugma qo''shilmaydi');
+update settings set value = 'https://example.github.io/davomat-2027/' where key = 'app_url';
+delete from net.calls;
+
+-- smena ustasi: o'ziga buyurilganni ko'radi va bajaradi
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select t_ok((select count(*) from task_list('mine')) = 1, 'ijrochi o''ziga buyurilgan vazifani ko''radi');
+select t_ok((select mine_new from task_counts()) = 1 and (select mine_open from task_counts()) = 1, 'yangi vazifa soni');
+select task_mark_seen();
+select t_ok((select my_status from task_list('mine')) = 'seen', 'ochilganda «ko''rildi» bo''ladi');
+select t_fails($$select create_task('Menga', null, current_date + 1, null, 'oddiy', array['00000000-0000-0000-0000-000000000001']::uuid[])$$, 'smena ustasi vazifa buyura olmaydi');
+select t_fails($$select cancel_task(public.t_task('Ombor tekshiruvi'))$$, 'ijrochi vazifani bekor qila olmaydi');
+select t_fails($$select task_set_status(public.t_task('Ombor tekshiruvi'), 'tugadi')$$, 'noto''g''ri holat rad etiladi');
+select task_set_status(public.t_task('Ombor tekshiruvi'), 'done', 'Tekshirdim, hammasi joyida');
+select t_ok((select my_status from task_list('mine')) = 'done', 'ijrochi «bajardim» belgiladi');
+select t_ok((select mine_open from task_counts()) = 0, 'ochiq vazifa qolmadi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Vazifa bajarildi%' and body->>'chat_id' = '333') = 1, 'buyurgan odamga «bajarildi» xabari ketdi');
+select t_ok((select body #>> '{reply_markup,inline_keyboard,0,0,web_app,url}' from net.calls where body->>'text' like '%Vazifa bajarildi%') like '%?go=tasks', 'xabarda vazifalar sahifasiga tugma bor');
+
+-- usta: begona vazifani ko'rmaydi
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+select t_ok((select count(*) from task_list('mine')) = 0 and (select count(*) from task_list('given')) = 0, 'begona foydalanuvchi vazifani ko''rmaydi');
+select t_ok((select count(*) from tasks) = 0, 'jadvaldan vazifalar ko''rinmaydi (faqat admin)');
+select t_fails($$insert into tasks(title, due_date) values ('X', current_date)$$, 'jadvalga to''g''ridan-to''g''ri yozib bo''lmaydi');
+select t_fails($$select task_set_status(public.t_task('Ombor tekshiruvi'), 'done')$$, 'ijrochi bo''lmagan odam bajarilgan deb belgilay olmaydi');
+reset role;
+
+-- bo'linma boshlig'i: faqat o'z uchastkalaridagilarga
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+select t_ok((select count(*) from task_targets()) = 2, 'bo''linma boshlig''i faqat o''z uchastkasidagilarni ko''radi (smena ustasi + usta)');
+select t_fails($$select create_task('Boshqa', null, current_date + 1, null, 'oddiy', array['00000000-0000-0000-0000-000000000002']::uuid[])$$, 'bo''linma boshlig''i boshqa uchastka ustasiga buyura olmaydi');
+select create_task('Smena tozaligi', null, (now() at time zone 'Asia/Tashkent')::date + 1, null, 'shoshilinch', array['00000000-0000-0000-0000-000000000001']::uuid[]);
+select update_task(public.t_task('Smena tozaligi'), 'Smena tozaligi', 'Soat 10 gacha', (now() at time zone 'Asia/Tashkent')::date + 3, time '10:00', 'muhim');
+select t_ok((select due_time from task_list('given') where title = 'Smena tozaligi') = time '10:00', 'muddat o''zgartirildi');
+select t_fails($$select update_task(public.t_task('Ombor tekshiruvi'), 'X', null, current_date + 5, null, 'oddiy')$$, 'boshqa odamning vazifasini tahrirlab bo''lmaydi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Vazifa muddati o''zgardi%') = 0, 'ijrochida Telegram yo''q — xabar ketmadi');
+
+-- xabar turlarini o'chirish
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select set_tg_mute(array['vazifa', 'hisobot', 'noma''lum']);
+select t_ok((select tg_mute from profiles where id = auth.uid()) = array['hisobot', 'vazifa'], 'faqat tanish xabar turlari saqlanadi');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+delete from net.calls;
+select _tg_send_to('111', 'sinov vazifa', 'vazifa', '00000000-0000-0000-0000-00000000000e');
+select _tg_send_to('111', 'sinov tizim', 'sinov', '00000000-0000-0000-0000-00000000000e');
+select t_ok((select count(*) from net.calls where body->>'text' = 'sinov vazifa') = 0, 'o''chirilgan tur (vazifa) yuborilmadi');
+select t_ok((select count(*) from net.calls where body->>'text' = 'sinov tizim') = 1, 'tizim xabarini o''chirib bo''lmaydi');
+update profiles set tg_mute = '{}' where username = 'su';
+
+-- kunlik eslatma (digest)
+update tasks set due_date = (now() at time zone 'Asia/Tashkent')::date - 2, due_time = null where title = 'Smena tozaligi';
+delete from net.calls;
+select t_ok(send_task_reminders() >= 1, 'vazifa eslatmasi yuborildi');
+select t_ok((select count(*) from net.calls where body->>'text' like '%Siz buyurgan, muddati o''tgan%Smena tozaligi%' and body->>'chat_id' = '444') = 1, 'buyurganga: kechikkan vazifa haqida digest');
+select t_ok((select count(*) from net.calls where body->>'text' like '%Muddati o''tgan:%' ) = 0, 'ijrochi (usta1) Telegram ulamagan — unga xabar yo''q');
+select set_config('request.jwt.claim.sub', '', false);
+update profiles set tg_chat_id = 555 where username = 'usta1';
+delete from net.calls;
+select send_task_reminders();
+select t_ok((select count(*) from net.calls where body->>'text' like '%Muddati o''tgan:%Smena tozaligi%' and body->>'chat_id' = '555') = 1, 'ijrochiga: muddati o''tgan vazifa digesti');
+select t_ok((select count(*) from cron.job where jobname = 'davomat_tasks') = 1, 'vazifa eslatmasi jadvalga qo''shildi');
+
+-- bekor qilish
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+select cancel_task(public.t_task('Smena tozaligi'));
+select t_ok((select cancelled from task_list('given') where title = 'Smena tozaligi'), 'vazifa bekor qilindi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Vazifa bekor qilindi%' and body->>'chat_id' = '555') = 1, 'ijrochiga «bekor qilindi» xabari ketdi');
+
+-- kunlik hisobotda yordamga chiqqanlar
+select t_ok(_build_daily_report(date '2027-02-10') like '%🆘 1%', 'kunlik hisobotda yordamga chiqqanlar ko''rinadi');
+
+-- ---------- 17: zaxira, parol, xodim, so'rovlar, vazifaga izoh/fayl
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+insert into auth.users(id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000c1', 'xodim@davomat.local', '{"full_name":"Xodim Ali"}');
+update profiles set role = 'xodim', employee_id = public.t_emp('T1'), tg_chat_id = 666 where username = 'xodim';
+insert into attendance(date, employee_id, status) values (date '2027-03-05', public.t_emp('T1'), 'K'), (date '2027-03-06', public.t_emp('T1'), 'K');
+insert into day_reports(section_id, date, status) values ((select id from sections where name = 'UB-1'), date '2027-03-05', 'approved');
+
+-- parol
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', false);
+select t_ok((select pw_changed_at is null from profiles where id = auth.uid()), 'yangi foydalanuvchi parolni almashtirishi shart');
+select t_fails($$update profiles set pw_changed_at = now() where id = auth.uid()$$, 'parol belgisini to''g''ridan-to''g''ri o''zgartirib bo''lmaydi');
+select t_fails($$update profiles set employee_id = public.t_emp('T3') where id = auth.uid()$$, 'xodim o''ziga boshqa xodimni biriktira olmaydi');
+select password_changed();
+select t_ok((select pw_changed_at is not null from profiles where id = auth.uid()), 'parol almashtirilgani belgilandi');
+-- Mening tabelim
+select t_ok((select count(*) from my_employee()) = 1 and (select tabel from my_employee()) = 'T1', 'xodim o''z ma''lumotini ko''radi');
+select t_ok((select count(*) from my_month(date '2027-03-01')) = 1, 'faqat tasdiqlangan kun ko''rinadi');
+select t_ok((select count(*) from employees) = 0, 'xodim jadvallardan boshqa xodimlarni ko''rmaydi');
+select t_fails($$select create_request('tatil', current_date + 1, current_date + 3, 'P', null, null)$$, 'rejasiz sabab bilan ta''til so''rab bo''lmaydi');
+select t_fails($$select create_request('tatil', current_date - 1, current_date + 3, 'TO', null, null)$$, 'o''tgan sanaga so''rov bo''lmaydi');
+select t_fails($$select create_request('almashtirish', current_date + 1, null, null, public.t_emp('T3'), null)$$, 'boshqa bo''lim xodimi bilan almashib bo''lmaydi');
+select create_request('tatil', current_date + 5, current_date + 9, 'TO', null, 'Oilaviy sabab');
+select create_request('almashtirish', current_date + 2, null, null, public.t_emp('T2'), 'Almashamiz');
+select t_fails($$select create_request('tatil', current_date + 5, current_date + 9, 'TO', null, null)$$, 'takroriy so''rov rad etiladi');
+select t_ok((select count(*) from my_requests() where status = 'pending') = 2, 'o''z so''rovlari ro''yxati');
+select t_ok((select count(*) from swap_candidates()) = 2 and (select count(*) from swap_candidates() where tabel = 'T3') = 0, 'almashish uchun faqat o''sha bo''lim hamkasblari (T2, T4)');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Ta''til so''rovi%' and body->>'chat_id' = '111') = 1, 'smena ustasiga so''rov xabari ketdi');
+
+-- tasdiqlash: o'z uchastkasi ustasi ko'radi, boshqasi ko'rmaydi
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+select t_ok((select count(*) from pending_requests()) = 0 and (select pending_request_count()) = 0, 'boshqa uchastka ustasi so''rovni ko''rmaydi');
+select t_fails($$select decide_request((select min(id) from requests), true)$$, 'begona usta tasdiqlay olmaydi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_ok((select pending_request_count()) = 2, 'usta o''z xodimining so''rovlarini ko''radi');
+select decide_request((select id from pending_requests() where kind = 'tatil' limit 1), true, 'Mayli');
+select t_ok((select count(*) from leaves where note like 'So''rov #%') = 1, 'tasdiqlangan ta''til «Ta''tillar»ga yozildi');
+select decide_request((select id from pending_requests() where kind = 'almashtirish' limit 1), false, 'Mumkin emas');
+select t_fails($$select decide_request((select id from requests where status = 'approved' limit 1), false)$$, 'ko''rib chiqilgan so''rovni qayta hal qilib bo''lmaydi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%So''rovingiz tasdiqlandi%' and body->>'chat_id' = '666') = 1, 'xodimga qaror xabari ketdi');
+
+-- admin yangi parol bergach
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select require_pw_change('00000000-0000-0000-0000-0000000000c1');
+select t_ok((select pw_changed_at is null from profiles where username = 'xodim'), 'admin parolni qayta almashtirishni talab qildi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_fails($$select require_pw_change('00000000-0000-0000-0000-0000000000c1')$$, 'oddiy foydalanuvchi buni talab qila olmaydi');
+reset role;
+
+-- vazifaga izoh va fayl
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select add_task_comment(public.t_task('Ombor tekshiruvi'), 'Boshladik');
+select add_task_file(public.t_task('Ombor tekshiruvi'), 'foto.jpg', 'image/jpeg', repeat('QUJD', 100));
+select t_ok((select comments from task_extra(array[public.t_task('Ombor tekshiruvi')])) = 1 and (select files from task_extra(array[public.t_task('Ombor tekshiruvi')])) = 1, 'izoh va fayl soni');
+select t_ok((select count(*) from task_file((select id from task_files(public.t_task('Ombor tekshiruvi')) limit 1))) = 1, 'fayl yuklab olinadi');
+select t_fails($$select add_task_file(public.t_task('Ombor tekshiruvi'), 'x.exe', 'application/x-msdownload', 'QUJD')$$, 'xavfli fayl turi rad etiladi');
+select t_fails($$select add_task_file(public.t_task('Ombor tekshiruvi'), 'katta.jpg', 'image/jpeg', repeat('A', 700001))$$, 'katta fayl rad etiladi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Vazifaga izoh%' and body->>'chat_id' = '333') = 1, 'buyurgan odamga izoh xabari ketdi');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+select t_fails($$select * from task_comments(public.t_task('Ombor tekshiruvi'))$$, 'begona odam izohni o''qiy olmaydi');
+select t_fails($$select * from task_file(1)$$, 'begona odam faylni ocha olmaydi');
+reset role;
+
+-- zaxira
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select make_backup('sinov');
+select t_ok((select count(*) from list_backups()) = 1, 'zaxira nusxa olindi');
+select t_ok((select jsonb_array_length(get_backup((select id from list_backups() limit 1)) #> '{tables,employees}')) >= 4, 'zaxirada xodimlar bor');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_fails($$select * from list_backups()$$, 'oddiy foydalanuvchi zaxirani ko''ra olmaydi');
+select t_fails($$select make_backup()$$, 'oddiy foydalanuvchi zaxira ola olmaydi');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+select t_ok(weekly_backup() is not null, 'haftalik zaxira ishladi');
+select t_ok((select count(*) from net.calls where body->>'text' like '%Haftalik zaxira nusxa tayyor%' and body->>'chat_id' = '222') = 1, 'adminga zaxira xabari ketdi');
+select t_ok((select count(*) from cron.job where jobname = 'davomat_backup') = 1, 'haftalik zaxira jadvalga qo''shildi');

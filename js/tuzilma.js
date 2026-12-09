@@ -64,6 +64,7 @@ function userScope(p) {
   if (p.role === "tabelchi") return t("Hamma bo'limlar (tabel)");
   if (p.role === "viewer") return t("Tasdiqlangan davomat");
   if (p.role === "muhandis") return t("Ofis xodimlari, Tarozibonlar (navbatchilik)");
+  if (p.role === "xodim") { const e = empById(p.employee_id); return e ? esc(e.tabel + " — " + e.full_name) : t("Xodim biriktirilmagan"); }
   const ids = ASSIGN_ROLES.includes(p.role) ? (S.profSecs || []).filter(x => x.profile_id === p.id).map(x => x.section_id) : S.sections.filter(s => s.usta_id === p.id).map(s => s.id);
   return ids.map(id => esc(secLabel(secById(id)))).join(", ") || "—";
 }
@@ -99,14 +100,24 @@ const ROLE_HELP = {
   usta: "o'z uchastkasini belgilaydi va topshiradi",
   muhandis: "navbatchilikda o'zi bilan bir vaqtda ishlayotgan ofis xodimlari va tarozibonlarni belgilaydi",
   tabelchi: "hamma bo'limlarning oylik tabelini ko'radi va Excelga oladi",
-  viewer: "faqat tasdiqlangan davomatni sana va smena bo'yicha ko'radi"
+  viewer: "faqat tasdiqlangan davomatni sana va smena bo'yicha ko'radi",
+  xodim: "faqat o'z davomati, tabeli va ta'tillarini ko'radi; ta'til va smena almashtirish so'rovi yuboradi"
 };
 // Rol tanlanganda smena va uchastkalar maydonlarini ko'rsatish
 function roleFields(pre) {
   const r = document.getElementById(pre + "-role").value;
   document.getElementById(pre + "-shift-f").classList.toggle("hidden", !SHIFT_ROLES.includes(r));
   document.getElementById(pre + "-secs-f").classList.toggle("hidden", !ASSIGN_ROLES.includes(r));
+  const ef = document.getElementById(pre + "-emp-f"); if (ef) ef.classList.toggle("hidden", r !== "xodim");
 }
+// Xodim roli uchun: ro'yxatdan xodim tanlash (tabel — F.I.Sh.)
+function empPicker(pre, cur) {
+  const e = cur ? empById(cur) : null;
+  return `<div class="field hidden" id="${pre}-emp-f"><label>${t("Qaysi xodim")}</label>
+    <input class="input" list="${pre}-emps" id="${pre}-emp" placeholder="${t("Ism yoki tabel")}" value="${e ? esc(e.tabel + " — " + e.full_name) : ""}">
+    <datalist id="${pre}-emps">${S.employees.filter(x => x.active).map(x => `<option value="${esc(x.tabel + " — " + x.full_name)}">`).join("")}</datalist></div>`;
+}
+function pickedEmp(pre) { const v = (document.getElementById(pre + "-emp") || {}).value || ""; const e = S.employees.find(x => x.tabel === v.split(" — ")[0].trim()); return e ? e.id : null; }
 // Smena ustasi uchun: smena tanlanganda shu smenaning uchastkalarini belgilab berish
 function pickShiftSecs(pre) {
   const sh = document.getElementById(pre + "-shift").value;
@@ -136,6 +147,7 @@ function newUser() {
       <div class="field"><label>${t("Telefon")}</label><input class="input" id="us-phone" maxlength="30"></div>
       <div class="field hidden" id="us-shift-f"><label>${t("Smena")}</label><select class="input" id="us-shift" onchange="A.pickShiftSecs('us')"><option>A</option><option>B</option><option>D</option></select></div>
     </div>
+    ${empPicker("us", null)}
     ${secPicker("us", [])}
     <div class="muted small" style="margin-bottom:12px">${t("Login va parolni foydalanuvchiga shaxsan bering. Parolni keyin o'zgartirish mumkin.")}</div>
     <button class="btn primary block" id="us-btn">${t("Yaratish")}</button></form>`);
@@ -157,12 +169,13 @@ async function createUser() {
   const btn = document.getElementById("us-btn"); btn.disabled = true;
   try {
     const role = g("us-role");
-    const secs = pickedSecs("us");
+    const secs = pickedSecs("us"), empId = role === "xodim" ? pickedEmp("us") : null;
     if (ASSIGN_ROLES.includes(role) && !secs.length) { btn.disabled = false; toast(t("Kamida bitta uchastkani belgilang")); return; }
+    if (role === "xodim" && !empId) { btn.disabled = false; toast(t("Ro'yxatdan xodimni tanlang")); return; }
     // admin-users funksiyasi faqat admin/usta/viewer yaratadi — qolganlari usta sifatida yaratilib, keyin rol beriladi
     const res = await callAdmin({ action: "create", username: g("us-login").toLowerCase(), password: g("us-pass"), full_name: g("us-name"), role: ["admin", "usta", "viewer"].includes(role) ? role : "usta", phone: g("us-phone") });
     if (res && res.id) {
-      if (!["admin", "usta", "viewer"].includes(role)) await q(sb.from("profiles").update({ role, shift: SHIFT_ROLES.includes(role) ? g("us-shift") : null }).eq("id", res.id));
+      if (!["admin", "usta", "viewer"].includes(role)) await q(sb.from("profiles").update({ role, shift: SHIFT_ROLES.includes(role) ? g("us-shift") : null, employee_id: empId }).eq("id", res.id));
       if (ASSIGN_ROLES.includes(role)) await saveProfSecs(res.id, role, secs);
     }
     const login = g("us-login").toLowerCase(), pass = g("us-pass");
@@ -181,6 +194,7 @@ function editUser(id) {
       <div class="field"><label>${t("Telefon")}</label><input class="input" id="eu-phone" value="${esc(p.phone || "")}" maxlength="30"></div>
       <div class="field" id="eu-shift-f"><label>${t("Smena")}</label><select class="input" id="eu-shift" ${self ? "disabled" : ""} onchange="A.pickShiftSecs('eu')"><option value="">—</option>${["A", "B", "D"].map(x => `<option${x === p.shift ? " selected" : ""}>${x}</option>`).join("")}</select></div>
     </div>
+    ${empPicker("eu", p.employee_id)}
     ${self ? `<div class="hidden" id="eu-secs-f"></div>` : secPicker("eu", (S.profSecs || []).filter(x => x.profile_id === p.id).map(x => x.section_id))}
     <label class="row" style="margin-bottom:14px"><input type="checkbox" id="eu-active"${p.active ? " checked" : ""} ${self ? "disabled" : ""}> ${t("Faol (tizimga kira oladi)")}</label>
     <button class="btn primary block">${t("Saqlash")}</button></form>
@@ -197,6 +211,8 @@ async function saveUser(id) {
     row.shift = SHIFT_ROLES.includes(row.role) ? (document.getElementById("eu-shift").value || null) : null;
     if (SHIFT_ROLES.includes(row.role) && !row.shift) { toast(t("Smenani tanlang")); return; }
     secs = pickedSecs("eu");
+    row.employee_id = row.role === "xodim" ? pickedEmp("eu") : null;
+    if (row.role === "xodim" && !row.employee_id) { toast(t("Ro'yxatdan xodimni tanlang")); return; }
     if (ASSIGN_ROLES.includes(row.role) && !secs.length) { toast(t("Kamida bitta uchastkani belgilang")); return; }
   }
   try {
@@ -210,6 +226,7 @@ async function resetPass(id) {
   const pw = document.getElementById("eu-pass").value.trim();
   try {
     await callAdmin({ action: "set_password", user_id: id, password: pw }); toast(`✅ ${t("Yangi parol")}: ${pw}`, 8000);
+    try { await q(sb.rpc("require_pw_change", { p_profile: id })); } catch (e) { }   // foydalanuvchi birinchi kirishda o'zi almashtiradi
     const open = ((S.health && S.health.pwReq) || []).filter(r => r.profile_id === id);
     if (open.length) { try { await q(sb.from("password_requests").update({ handled_at: new Date().toISOString(), handled_by: S.profile.id }).in("id", open.map(r => r.id))); } catch (e) { } adminHealth(); }
   }
