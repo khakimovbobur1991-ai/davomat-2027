@@ -70,8 +70,8 @@ async function afterLogin() {
   }
 }
 // ---------- Admin uchun tizim holati: SQL fayllar, zaxira nusxa, parol so'rovlari
-const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"];
-const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql", "14": "14_davr_hisobot_reyting.sql", "15": "15_yordamga_chiqish.sql", "16": "16_vazifalar_telegram.sql", "17": "17_xavfsizlik_zaxira_sorovlar.sql", "18": "18_xabarlar_korinishi.sql", "19": "19_almashtirish_qoldiq_oylik_xavfsizlik.sql" };
+const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"];
+const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql", "14": "14_davr_hisobot_reyting.sql", "15": "15_yordamga_chiqish.sql", "16": "16_vazifalar_telegram.sql", "17": "17_xavfsizlik_zaxira_sorovlar.sql", "18": "18_xabarlar_korinishi.sql", "19": "19_almashtirish_qoldiq_oylik_xavfsizlik.sql", "20": "20_xodim_kochirish.sql" };
 const BACKUP_DAYS = 30;
 async function adminHealth() {
   if (!isAdmin()) { S.health = null; return; }

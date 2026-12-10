@@ -48,7 +48,7 @@ insert into profile_sections(profile_id, section_id) values
 select vault.create_secret('123:TEST', 'telegram_bot_token');
 
 -- ---------- migratsiyalar jurnali
-select t_ok(array_length(applied_migrations(), 1) = 18, 'migratsiyalar jurnali: 18 ta fayl qayd etilgan');
+select t_ok(array_length(applied_migrations(), 1) = 19, 'migratsiyalar jurnali: 19 ta fayl qayd etilgan');
 
 -- ---------- usta1
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
@@ -377,32 +377,32 @@ create or replace function public.t_req(d date) returns bigint language sql secu
 grant execute on function public.t_req(date) to authenticated, anon;
 insert into employees(tabel, full_name, section_id, shift) values ('T9', 'Sobir', (select id from sections where name = 'UB-1'), 'B');
 insert into shift_calendar(grafik, date, shift, shift_time) values
-  ('3', current_date + 20, 'A', 'kunduzgi'), ('3', current_date + 20, 'B', 'dam'),
-  ('3', current_date + 21, 'A', 'kunduzgi'), ('3', current_date + 21, 'B', 'kunduzgi');
-select t_ok(emp_duty(public.t_emp('T1'), current_date + 20) = 'kunduzgi' and emp_duty(public.t_emp('T9'), current_date + 20) = 'dam', 'almashtirishdan oldin grafik bo''yicha');
+  ('3', current_date + 2000, 'A', 'kunduzgi'), ('3', current_date + 2000, 'B', 'dam'),
+  ('3', current_date + 2001, 'A', 'kunduzgi'), ('3', current_date + 2001, 'B', 'kunduzgi');
+select t_ok(emp_duty(public.t_emp('T1'), current_date + 2000) = 'kunduzgi' and emp_duty(public.t_emp('T9'), current_date + 2000) = 'dam', 'almashtirishdan oldin grafik bo''yicha');
 
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', false);
-select create_request('almashtirish', current_date + 20, null, null, public.t_emp('T9'), 'Sinov');
-select create_request('almashtirish', current_date + 21, null, null, public.t_emp('T9'), 'Bir xil vaqt');
+select create_request('almashtirish', current_date + 2000, null, null, public.t_emp('T9'), 'Sinov');
+select create_request('almashtirish', current_date + 2001, null, null, public.t_emp('T9'), 'Bir xil vaqt');
 reset role;
 
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
-select t_fails($$select decide_request(public.t_req(current_date + 21), true)$$, 'ikkalasi bir xil vaqtda ishlasa almashtirib bo''lmaydi');
-select decide_request(public.t_req(current_date + 20), true, 'Mayli');
-select t_ok(emp_duty(public.t_emp('T1'), current_date + 20) = 'dam' and emp_duty(public.t_emp('T9'), current_date + 20) = 'kunduzgi', 'almashtirish grafikka qo''llandi');
-select t_ok((select count(*) from day_swaps(current_date + 20)) = 2, 'usta shu kundagi almashtirishlarni ko''radi');
+select t_fails($$select decide_request(public.t_req(current_date + 2001), true)$$, 'ikkalasi bir xil vaqtda ishlasa almashtirib bo''lmaydi');
+select decide_request(public.t_req(current_date + 2000), true, 'Mayli');
+select t_ok(emp_duty(public.t_emp('T1'), current_date + 2000) = 'dam' and emp_duty(public.t_emp('T9'), current_date + 2000) = 'kunduzgi', 'almashtirish grafikka qo''llandi');
+select t_ok((select count(*) from day_swaps(current_date + 2000)) = 2, 'usta shu kundagi almashtirishlarni ko''radi');
 reset role;
 select t_ok((select count(*) from net.calls where body->>'text' like '%Smena almashtirish%' and body->>'chat_id' = '666') >= 1, 'xodimga almashtirish xabari ketdi');
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
-select t_ok((select count(*) from day_swaps(current_date + 20)) = 0, 'begona usta almashtirishni ko''rmaydi');
-select t_fails($$select revert_request(public.t_req(current_date + 20))$$, 'begona usta almashtirishni qaytara olmaydi');
+select t_ok((select count(*) from day_swaps(current_date + 2000)) = 0, 'begona usta almashtirishni ko''rmaydi');
+select t_fails($$select revert_request(public.t_req(current_date + 2000))$$, 'begona usta almashtirishni qaytara olmaydi');
 reset role;
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
-select t_fails($$select revert_request(public.t_req(current_date + 21))$$, 'tasdiqlanmagan so''rovni qaytarib bo''lmaydi');
-select revert_request(public.t_req(current_date + 20));
-select t_ok(emp_duty(public.t_emp('T1'), current_date + 20) = 'kunduzgi', 'almashtirish qaytarildi');
+select t_fails($$select revert_request(public.t_req(current_date + 2001))$$, 'tasdiqlanmagan so''rovni qaytarib bo''lmaydi');
+select revert_request(public.t_req(current_date + 2000));
+select t_ok(emp_duty(public.t_emp('T1'), current_date + 2000) = 'kunduzgi', 'almashtirish qaytarildi');
 reset role;
-select t_ok((select status from requests where id = public.t_req(current_date + 20)) = 'cancelled', 'so''rov holati: bekor qilindi');
+select t_ok((select status from requests where id = public.t_req(current_date + 2000)) = 'cancelled', 'so''rov holati: bekor qilindi');
 
 -- ta'til qoldig'i
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', false);
@@ -459,4 +459,94 @@ select t_ok((backup_status() ->> 'last_external') is null, 'tashqi zaxira hali y
 select make_backup('github');
 select t_ok((backup_status() ->> 'last_external') is not null, 'tashqi zaxira qayd etildi');
 select t_ok(get_backup((select max(id) from list_backups())) -> 'tables' ? 'shift_swaps', 'zaxirada almashtirishlar jadvali bor');
+reset role;
+
+-- ---------- 20: xodimni ko'chirish (ko'p bosqichli tasdiqlash)
+reset role;
+create or replace function public.t_sid(p text) returns bigint language sql security definer set search_path = public as $$ select id from sections where name = p $$;
+grant execute on function public.t_sid(text) to authenticated, anon;
+select set_config('request.jwt.claim.sub', '', false);
+insert into auth.users(id, email, raw_user_meta_data) values
+ ('00000000-0000-0000-0000-0000000000d1', 'su2@davomat.local',  '{"full_name":"Smena ustasi 2"}'),
+ ('00000000-0000-0000-0000-0000000000d2', 'bolinma2@davomat.local', '{"full_name":"Bolinma Boshligi 2"}');
+update profiles set role = 'smena_ustasi', tg_chat_id = 555 where username = 'su2';
+update profiles set role = 'bolinma_boshligi', tg_chat_id = 556 where username = 'bolinma2';
+insert into profile_sections(profile_id, section_id) values
+  ('00000000-0000-0000-0000-0000000000d1', public.t_sid('PPS-1')),
+  ('00000000-0000-0000-0000-0000000000d2', public.t_sid('PPS-1'));
+create or replace function public.t_tr(p text) returns bigint language sql security definer set search_path = public as $$ select max(id) from employee_transfers where employee_id = public.t_emp(p) $$;
+create or replace function public.t_trs(p text) returns text language sql security definer set search_path = public as $$ select status from employee_transfers where id = public.t_tr(p) $$;
+create or replace function public.t_esec(p text) returns text language sql security definer set search_path = public as $$ select s.name || '/' || e.shift from employees e join sections s on s.id = e.section_id where e.tabel = p $$;
+grant execute on function public.t_tr(text), public.t_trs(text), public.t_esec(text), public.t_sid(text) to authenticated, anon;
+
+-- smena ustasi (UB-1) so'rov yuboradi
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select t_ok((select count(*) from transfer_targets()) >= 2, 'smena ustasi barcha uchastkalarni tanlay oladi');
+select t_fails($$select create_transfer(public.t_emp('T3'), public.t_sid('UB-1'), 'A')$$, 'boshqa uchastka xodimini ko''chira olmaydi');
+select t_fails($$select create_transfer(public.t_emp('T1'), public.t_sid('PPS-1'), 'C')$$, 'uchastkada yo''q smenani tanlab bo''lmaydi');
+select t_fails($$select create_transfer(public.t_emp('T1'), public.t_sid('UB-1'), 'A')$$, 'o''sha joyga ko''chirib bo''lmaydi');
+select create_transfer(public.t_emp('T1'), public.t_sid('PPS-1'), 'B', 'ishlab chiqarish ehtiyoji');
+select t_ok((select count(*) from transfer_steps where transfer_id = public.t_tr('T1')) = 0, 'qadamlar jadvali to''g''ridan-to''g''ri ko''rinmaydi (RLS)');
+select t_fails($$select create_transfer(public.t_emp('T1'), public.t_sid('PPS-1'), 'A')$$, 'ikkinchi kutilayotgan so''rov mumkin emas');
+select t_ok((select jsonb_array_length(steps) from transfer_list() where employee_id = public.t_emp('T1')) = 3, '3 ta tasdiqlash bosqichi yaratildi');
+select t_ok((select can_decide from transfer_list() where employee_id = public.t_emp('T1')) = false, 'so''rov egasi o''zini tasdiqlay olmaydi');
+select t_fails($$select decide_transfer(public.t_tr('T1'), true)$$, 'egasi tasdiqlay olmaydi');
+
+-- qabul qiluvchi smena ustasi
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
+select t_ok((select pending_request_count()) >= 1, 'qabul qiluvchi smena ustasiga belgi chiqadi');
+select decide_transfer(public.t_tr('T1'), true);
+reset role; select t_ok(public.t_trs('T1') = 'pending' and public.t_esec('T1') = 'UB-1/A', '1 ta tasdiqdan keyin xodim hali ko''chmagan');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
+select t_fails($$select decide_transfer(public.t_tr('T1'), true)$$, 'bir kishi o''z bosqichini ikki marta tasdiqlay olmaydi');
+
+-- begona usta ko'rmaydi
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_ok((select count(*) from transfer_list()) = 0, 'begona foydalanuvchi so''rovni ko''rmaydi');
+select t_fails($$select create_transfer(public.t_emp('T2'), public.t_sid('PPS-1'), 'A')$$, 'usta ko''chirish so''rovini yubora olmaydi');
+
+-- chiqayotgan uchastka bo'linma boshlig'i
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000b2', false);
+select t_ok((select can_decide from transfer_list() where employee_id = public.t_emp('T1')), 'chiqish bo''linma boshlig''i tasdiqlay oladi');
+select decide_transfer(public.t_tr('T1'), true);
+reset role; select t_ok(public.t_trs('T1') = 'pending', '2 ta tasdiqdan keyin ham kutilmoqda');
+
+-- qabul qiluvchi bo'linma boshlig'i — oxirgi tasdiq
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d2', false);
+select decide_transfer(public.t_tr('T1'), true, 'qabul qildim');
+reset role; select t_ok(public.t_trs('T1') = 'approved' and public.t_esec('T1') = 'PPS-1/B', 'hammasi tasdiqlangach xodim ko''chdi (uchastka + smena)');
+
+-- rad etish yo'li
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select create_transfer(public.t_emp('T2'), public.t_sid('PPS-1'), 'B');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d2', false);
+select decide_transfer(public.t_tr('T2'), false, 'joy yo''q');
+reset role; select t_ok(public.t_trs('T2') = 'rejected' and public.t_esec('T2') = 'UB-1/A', 'birortasi rad etsa xodim ko''chmaydi');
+
+-- bekor qilish
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select create_transfer(public.t_emp('T2'), public.t_sid('PPS-1'), 'A');
+select cancel_transfer(public.t_tr('T2'));
+reset role; select t_ok(public.t_trs('T2') = 'cancelled', 'egasi so''rovni bekor qila oladi');
+
+-- administrator hamma bosqichni bir o'zi tasdiqlaydi
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select create_transfer(public.t_emp('T2'), public.t_sid('PPS-1'), 'A');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select t_ok((select count(*) from transfer_list() where status = 'pending') = 1, 'administrator barcha so''rovlarni ko''radi');
+select decide_transfer(public.t_tr('T2'), true);
+reset role; select t_ok(public.t_trs('T2') = 'approved' and public.t_esec('T2') = 'PPS-1/A', 'administrator hamma bosqichni tasdiqlay oladi');
+
+-- tasdiqlovchisiz uchastka: administrator bosqichi yaratiladi
+insert into departments(name) values ('ZZ');
+insert into sections(department_id, name) values ((select id from departments where name = 'ZZ'), 'ZZ-1');
+insert into employees(tabel, full_name, section_id, shift) values ('T10', 'Karim', public.t_sid('UB-1'), 'A');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select create_transfer(public.t_emp('T10'), public.t_sid('ZZ-1'), 'A');
+select t_ok((select jsonb_array_length(steps) from transfer_list() where employee_id = public.t_emp('T10')) = 1, 'tasdiqlovchisi bor bosqichlar yaratiladi, yo''qlari tashlanadi');
+reset role;
+select t_ok((select count(*) from pg_tables where schemaname = 'public' and tablename in ('employee_transfers', 'transfer_steps')) = 2, 'yangi jadvallar mavjud');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select make_backup('tekshiruv');
+select t_ok(get_backup((select max(id) from list_backups())) -> 'tables' ? 'employee_transfers', 'zaxirada ko''chirishlar jadvali bor');
 reset role;

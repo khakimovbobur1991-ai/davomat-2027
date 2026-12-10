@@ -144,6 +144,7 @@ async function openEmployee(id, month) {
       ${empExtras(id, aw, un)}
       <div class="row" style="margin-top:14px">
             ${canLeaves() ? `<button class="btn" onclick="A.editLeave(null,${id})">🏖️ ${t("Ta'til / kasallik kiritish")}</button>` : ""}
+            ${myRole() === "smena_ustasi" ? `<button class="btn" onclick="A.trForm(${id})">🔀 ${t("Ko'chirish")}</button>` : ""}
             ${isAdmin() ? `<button class="btn" onclick="A.editEmployee(${id})">✏️ ${t("Tahrirlash")}</button>` : ""}
       </div>`;
   } catch (err) { toast(errMsg(err)); }

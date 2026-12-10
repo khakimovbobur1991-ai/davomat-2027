@@ -141,11 +141,12 @@ async function reqCancel(id) {
 //  SO'ROVLAR (tasdiqlovchi: admin, smena ustasi, usta)
 // =====================================================================
 S.reqs = { list: null, all: false, error: "" };
-const REQ_DECIDERS = ["admin", "usta", "smena_ustasi"];
+const REQ_DECIDERS = ["admin", "usta", "smena_ustasi", "bolinma_boshligi"];
 async function loadRequests() {
   S.reqs.list = null; S.reqs.error = ""; rerenderView();
   try {
     S.reqs.list = (await q(sb.rpc("pending_requests", { p_all: S.reqs.all }))) || [];
+    await loadTransfers();
     S.reqs.bal = {};
     const ids = [...new Set(S.reqs.list.filter(r => r.kind === "tatil" && r.status === "pending").map(r => r.employee_id))];
     if (ids.length) { try { (await q(sb.rpc("leave_balances", { p_employees: ids }))).forEach(b => S.reqs.bal[b.employee_id] = b); } catch (e) { } }
@@ -160,8 +161,9 @@ function renderRequests() {
     <div class="seg"><button class="${!R.all ? "on" : ""}" onclick="A.reqAll(false)">${t("Kutilayotgan")}</button><button class="${R.all ? "on" : ""}" onclick="A.reqAll(true)">${t("Hammasi")}</button></div></div>`;
   if (R.list === null) return head + `<div class="spinner"></div>`;
   if (R.error) return head + `<div class="card empty">${esc(R.error)}</div>`;
-  if (!R.list.length) return head + `<div class="card empty">${t("Kutilayotgan so'rov yo'q")}</div>`;
-  return head + R.list.map(r => `<div class="card task${r.status === "pending" ? "" : " fin"}">
+  const trHtml = trCardsHtml();
+  if (!R.list.length) return head + trHtml + (S.tr.list && S.tr.list.length ? "" : `<div class="card empty">${t("Kutilayotgan so'rov yo'q")}</div>`);
+  return head + trHtml + (trHtml ? `<h2 style="margin:16px 0 10px">📨 ${t("Xodimlarning so'rovlari")}</h2>` : "") + R.list.map(r => `<div class="card task${r.status === "pending" ? "" : " fin"}">
     <div class="task-top"><span class="chip ${REQ_ST[r.status][1]}">${t(REQ_ST[r.status][0])}</span><span class="chip brand">${r.kind === "tatil" ? "🏖️ " + t("Ta'til") + " · " + esc(rName(r.reason_code)) : "🔄 " + t("Smena almashtirish")}</span></div>
     <div class="task-title">${esc(r.full_name)} <span class="muted small">${esc(r.tabel)} · ${esc(r.section_name || "")}</span></div>
     <div>📅 ${reqRange(r)}${r.with_name ? ` · 🔁 ${esc(r.with_name)}` : ""}</div>

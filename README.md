@@ -48,6 +48,7 @@ Fayllarni tartib bilan ishga tushiring:
 17. `supabase/17_xavfsizlik_zaxira_sorovlar.sql`: parolni o'zgartirish (majburiy), «Xodim» roli va «Mening tabelim», ta'til/smena almashtirish so'rovlari, vazifaga izoh va fayl, haftalik avtomatik zaxira.
 18. `supabase/18_xabarlar_korinishi.sql`: Telegram hisobot va eslatma xabarlari ixcham, rangli belgilar bilan tartibli ko'rinishda.
 19. `supabase/19_almashtirish_qoldiq_oylik_xavfsizlik.sql`: tasdiqlangan smena almashtirish grafikka qo'llanadi, yillik ta'til qoldig'i, oylik hisobotning Telegram xulosasi, absentizm dinamikasi (tahlil), kirish xavfsizligi (noto'g'ri urinishlar, oxirgi kirish) va tashqi zaxira holati. Tashqi zaxira sozlash tartibi: `ZAXIRA.md`.
+20. `supabase/20_xodim_kochirish.sql`: smena ustasi o'z xodimini boshqa uchastka/smenaga ko'chirish so'rovini yuboradi; qabul qiluvchi smena ustasi, chiqayotgan va qabul qiluvchi uchastkaning bo'linma boshliqlari tasdiqlaydi (tasdiqlovchisi yo'q bosqich tashlanadi; hech kim bo'lmasa administrator). Hammasi tasdiqlangach xodim o'zi ko'chadi. Administrator istalgan so'rovni bir o'zi tasdiqlay oladi.
 
 Admin ilovaga kirganda bajarilmagan SQL fayl bo'lsa, ekranning yuqorisida ogohlantirish chiqadi.
 

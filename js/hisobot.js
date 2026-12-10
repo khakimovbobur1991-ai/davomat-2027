@@ -244,7 +244,7 @@ function trendChart(buckets, series) {
   let g = "";
   for (let k = 0; k <= 4; k++) { const v = max * k / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${Math.round(v * 10) / 10}%</text>`; }
   const step = Math.ceil(buckets.length / 8);
-  buckets.forEach((b, i) => { if (i % step === 0 || i === buckets.length - 1) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${b}</text>`; });
+  buckets.forEach((b, i) => { if (i % step === 0 || i === buckets.length - 1) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === buckets.length - 1 && buckets.length > 1 ? "end" : i === 0 && buckets.length > 1 ? "start" : "middle"}" font-size="11" fill="currentColor" opacity=".6">${b}</text>`; });
   series.forEach((s, si) => {
     const c = TREND_COLORS[si % TREND_COLORS.length]; let seg = [];
     const flush = () => { if (seg.length > 1) g += `<polyline fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round" points="${seg.join(" ")}"/>`; seg = []; };

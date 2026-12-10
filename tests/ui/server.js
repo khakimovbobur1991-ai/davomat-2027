@@ -30,7 +30,7 @@ function where(filters) {
 function handle(uid, b) {
   if (b.kind === "rpc") {
     const args = Object.entries(b.args || {}).map(([k, v]) => `${ident(k)} => ${Array.isArray(v) ? "array[" + v.map(lit).join(",") + "]" + (v.length && v.every(x => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(x)) ? "::uuid[]" : "") : lit(v)}`).join(", ");
-    const SETS = ["day_summary", "trend", "reason_stats", "absence_streaks", "telegram_updates_result", "my_section_ids", "telegram_status", "period_report", "period_daily", "help_candidates", "day_helpers", "task_targets", "task_list", "task_counts", "my_employee", "my_month", "my_leaves", "my_requests", "swap_candidates", "pending_requests", "task_comments", "task_files", "task_file", "task_extra", "list_backups", "day_swaps", "leave_balances", "trend_report"];
+    const SETS = ["day_summary", "trend", "reason_stats", "absence_streaks", "telegram_updates_result", "my_section_ids", "telegram_status", "period_report", "period_daily", "help_candidates", "day_helpers", "task_targets", "task_list", "task_counts", "my_employee", "my_month", "my_leaves", "my_requests", "swap_candidates", "pending_requests", "task_comments", "task_files", "task_file", "task_extra", "list_backups", "day_swaps", "leave_balances", "trend_report", "transfer_list", "transfer_targets"];
     if (SETS.includes(b.name)) return run(uid, `select coalesce(json_agg(x),'[]') from public.${ident(b.name)}(${args}) x`);
     return run(uid, `select json_build_array(public.${ident(b.name)}(${args}))->0`);
   }
