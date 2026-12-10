@@ -31,15 +31,17 @@ async function loadDay() {
   S.day.loading = true; rerenderView();
   const emps = dayEmployees(); const ids = emps.map(e => e.id);
   try {
-    const [att, lv, rep, cal, early, helpers] = await Promise.all([
+    const [att, lv, rep, cal, early, helpers, swaps] = await Promise.all([
       ids.length ? q(sb.from("attendance").select("*").eq("date", S.date).in("employee_id", ids)) : [],
       ids.length ? q(sb.from("leaves").select("*").lte("date_from", S.date).gte("date_to", S.date).in("employee_id", ids)) : [],
       q(sb.from("day_reports").select("*").eq("section_id", S.sectionId).eq("date", S.date).maybeSingle()),
       q(sb.from("shift_calendar").select("*").eq("date", S.date)),
       ids.length ? q(sb.from("early_leaves").select("*").eq("date", S.date).in("employee_id", ids)).catch(() => []) : [],
-      q(sb.rpc("day_helpers", { p_section: S.sectionId, p_date: S.date })).catch(() => [])
+      q(sb.rpc("day_helpers", { p_section: S.sectionId, p_date: S.date })).catch(() => []),
+      q(sb.rpc("day_swaps", { p_date: S.date })).catch(() => [])
     ]);
     S.day.helpers = helpers || [];
+    S.day.swaps = Object.fromEntries((swaps || []).map(x => [x.employee_id, x]));
     S.day.early = Object.fromEntries((early || []).map(x => [x.employee_id, x]));
     const rows = {};
     att.forEach(a => rows[a.employee_id] = { status: a.status, late_hours: a.late_hours, note: a.note || "", shift_time: a.shift_time, updated_at: a.updated_at, help: a.is_help });
@@ -71,6 +73,8 @@ function dayReadonly() {
 }
 function secGrafik(id) { const s = secById(id); return (s && s.grafik) || "3"; }
 function isWorkingToday(e) {
+  const sw = (S.day.swaps || {})[e.id];
+  if (sw) return sw.duty !== "dam";   // tasdiqlangan smena almashtirish grafikdan ustun
   if (isMuhandis()) return true;
   const cal = S.day.calendar || {};
   if (!Object.keys(cal).length || e.shift === "K" || e.shift === "C") return true;
@@ -160,7 +164,7 @@ function renderMark() {
       const lv = S.day.leaves[e.id];
       return `<div class="emp${cls}" onclick="${ro ? `A.openEmployee(${e.id})` : `A.pick(${e.id})`}">
         <span class="sh">${esc(e.shift)}</span><span class="tab">${esc(e.tabel)}</span>
-        <span class="nm">${esc(e.full_name)}${lv ? ` <span class="chip brand">🏖️ ${t("reja")}</span>` : ""}${isHelp(e, r) ? ` <span class="chip warn">🆘 ${t("yordam")}</span>` : ""}${r && r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</span>
+        <span class="nm">${esc(e.full_name)}${lv ? ` <span class="chip brand">🏖️ ${t("reja")}</span>` : ""}${isHelp(e, r) ? ` <span class="chip warn">🆘 ${t("yordam")}</span>` : ""}${(S.day.swaps || {})[e.id] ? ` <span class="chip brand" title="${esc((S.day.swaps[e.id].with_name || "") )}">🔄 ${t("almashgan")}</span>` : ""}${r && r.note ? ` <span class="muted small">· ${esc(r.note)}</span>` : ""}</span>
         ${(S.day.early || {})[e.id] ? `<span class="chip warn el-chip" title="${esc(S.day.early[e.id].reason)}">🚪 ${esc(String(S.day.early[e.id].left_at).slice(0, 5))}${S.day.early[e.id].hours ? ` · −${S.day.early[e.id].hours}${t("s")}` : ""}</span>` : ""}
         ${r ? `<span class="pill" style="background:${rColor(r.status)}">${esc(r.status === "K" ? "✓ " + t("Keldi") : r.status === "VAQT" ? "⏱ " + (r.late_hours ? r.late_hours + " " + t("soat") : t("Kechikdi")) : r.status)}</span>`
           : `<span class="chip grey">${t("belgilanmagan")}</span>`}
@@ -402,7 +406,7 @@ async function saveDay(submit) {
   const emps = dayEmployees();
   const rows = emps.filter(e => S.day.rows[e.id]).map(e => {
     const r = S.day.rows[e.id];
-    return { date, employee_id: e.id, status: r.status, late_hours: r.status === "VAQT" ? r.late_hours : null, note: r.note || null, shift_time: S.shiftTime };
+    return { date, employee_id: e.id, status: r.status, late_hours: r.status === "VAQT" ? r.late_hours : null, note: r.note || null, shift_time: ((S.day.swaps || {})[e.id] && S.day.swaps[e.id].duty !== "dam") ? S.day.swaps[e.id].duty : S.shiftTime };
   });
   if (submit) {
     const visible = emps.filter(e => isWorkingToday(e) || S.day.rows[e.id]);

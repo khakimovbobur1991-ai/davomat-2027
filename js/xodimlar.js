@@ -40,6 +40,7 @@ function empFilter(k, v) {
   if (k === "q") { const el = document.getElementById("emp-table"); if (el) { el.innerHTML = empTable(filteredEmployees()); return; } }
   rerenderView();
 }
+function hasLeaveQuota() { return S.employees.some(x => "leave_quota" in x); }
 function editEmployee(id) {
   const e = id ? empById(id) : { tabel: "", full_name: "", position: "", phone: "", section_id: S.sectionId, shift: "A", hire_date: "", birth_date: "", notes: "", active: true };
   openModal(modalHead(id ? t("Xodimni tahrirlash") : t("Yangi xodim")) + `
@@ -53,6 +54,7 @@ function editEmployee(id) {
       <div class="field"><label>${t("Smena")}</label><select class="input" id="ef-shift">${[["A", "A"], ["B", "B"], ["D", "D"], ["C", t("C — 1 smenali (kunduzgi)")]].map(([v, l]) => `<option value="${v}"${v === e.shift ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="field"><label>${t("Ishga kirgan sana")}</label><input class="input" type="date" id="ef-hire" value="${esc(e.hire_date || "")}"></div>
       <div class="field"><label>${t("Tug'ilgan sana")}</label><input class="input" type="date" id="ef-birth" value="${esc(e.birth_date || "")}"></div>
+      ${hasLeaveQuota() && isAdmin() ? `<div class="field"><label>${t("Yillik ta'til kunlari")}</label><input class="input" type="number" min="0" max="365" id="ef-quota" value="${e.leave_quota ?? ""}" placeholder="${esc((S.settings && S.settings.annual_leave_days) || "21")} (${t("umumiy")})"></div>` : ""}
     </div>
     <div class="field"><label>${t("Izoh")}</label><textarea class="input" id="ef-notes" rows="2" maxlength="500">${esc(e.notes || "")}</textarea></div>
     <label class="row" style="margin-bottom:14px"><input type="checkbox" id="ef-active"${e.active ? " checked" : ""}> ${t("Faol (ishlayapti)")}</label>
@@ -66,6 +68,7 @@ async function saveEmployee(id) {
   const row = { tabel: v("ef-tabel"), full_name: v("ef-name").toUpperCase(), position: v("ef-pos") || null, phone: v("ef-phone") || null,
     section_id: v("ef-sec") ? Number(v("ef-sec")) : null, shift: v("ef-shift"), hire_date: v("ef-hire") || null, birth_date: v("ef-birth") || null,
     notes: v("ef-notes") || null, active: document.getElementById("ef-active").checked };
+  if (document.getElementById("ef-quota")) row.leave_quota = v("ef-quota") === "" ? null : Number(v("ef-quota"));
   try {
     const saved = id ? await q(sb.from("employees").update(row).eq("id", id).select().single()) : await q(sb.from("employees").insert(row).select().single());
     const i = S.employees.findIndex(e => e.id === saved.id); if (i >= 0) S.employees[i] = saved; else S.employees.push(saved);

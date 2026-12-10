@@ -14,7 +14,7 @@ for f in supabase/[0-9][0-9]_*.sql; do
   sed -e '/create extension if not exists pg_net/d' -e '/create extension if not exists pg_cron/d' "$f" | $P -d $DB -o /dev/null 2>&1 | { grep -v NOTICE || true; }
 done
 echo "→ qayta ishga tushirish (idempotentlik)"
-for f in supabase/1[0-8]_*.sql; do sed -e '/create extension if not exists pg_/d' "$f" | $P -d $DB -o /dev/null 2>&1 | { grep -v NOTICE || true; }; done
+for f in supabase/1[0-9]_*.sql; do sed -e '/create extension if not exists pg_/d' "$f" | $P -d $DB -o /dev/null 2>&1 | { grep -v NOTICE || true; }; done
 echo "→ huquqlar testi"
 $P -d $DB -t -o /dev/null -f tests/rls_test.sql 2>&1 | sed -n -e "s/.*NOTICE:  ok: /  ✓ /p" -e "/ERROR/p"
 echo "✅ SQL testlar o'tdi"

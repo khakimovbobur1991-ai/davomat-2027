@@ -293,6 +293,7 @@ function openMenu() {
       `<button class="btn" style="justify-content:flex-start;padding:12px" onclick="A.go('${v}')">${icon(v)} ${t(l)}${navBadgeHtml(v)}</button>`).join("")}</div>
      <button class="btn block" style="margin-top:14px;justify-content:flex-start;padding:12px" onclick="A.tgPanel()">${icon("tg")} ${t("Telegram bildirishnomalari")}${S.profile.tg_chat_id ? ` <span class="chip ok" style="margin-left:auto">${t("ulangan")}</span>` : ""}</button>
      <button class="btn block" style="margin-top:8px;justify-content:flex-start;padding:12px" onclick="A.pwForm(false)">🔑 ${t("Parolni o'zgartirish")}</button>
+     ${installSlot()}
      <button class="btn danger block" style="margin-top:8px" onclick="A.logout()">${t("Chiqish")}</button>`);
 }
 // ---------------------------------------------------------------- shaxsiy Telegram bildirishnomalari

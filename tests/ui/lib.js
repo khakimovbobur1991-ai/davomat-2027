@@ -5,7 +5,7 @@ p.on("pageerror",e=>console.log("ERR",u,String(e)));p.on("dialog",d=>d.accept())
 await p.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(require("path").join(__dirname, "fake-supabase.js"), "utf8") }));
 await p.route(/fonts\.googleapis/, r => r.fulfill({contentType:"text/css",body:FONTCSS}));
 await p.route(/fonts\.gstatic|telegram\.org/, r => r.abort());
-await p.goto("http://localhost:8099/");await p.waitForSelector("#lg-u");
+await p.goto("http://localhost:"+(process.env.UI_PORT||8099)+"/");await p.waitForSelector("#lg-u");
 if(u){await p.fill("#lg-u",u);await p.fill("#lg-p","test12345");await p.click("#lg-btn");await p.waitForTimeout(3000);}
 return p;}
 module.exports={chromium,open};

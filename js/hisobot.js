@@ -67,7 +67,7 @@ function repRange() {
   S.rep.preset = ""; S.rep.from = a; S.rep.to = b; loadReports();
 }
 function repFilter(k, v) { S.rep[k] = v; if (k === "dept") S.rep.section = ""; loadReports(); }
-function repTab(v) { S.rep.tab = v; rerenderView(); repSchedule(); }
+function repTab(v) { S.rep.tab = v; rerenderView(); repSchedule(); if (v === "trend" && !S.rep.trend) loadTrend(); }
 function repSearch(v) {
   S.rep.q = v; const box = document.getElementById("rp-list"); if (box) box.innerHTML = repRatingRows();
 }
@@ -113,10 +113,10 @@ function renderReports() {
         <select class="input" style="width:auto" onchange="A.repFilter('shift',this.value)"><option value="">${t("Barcha smenalar")}</option>${["A", "B", "D", "C"].map(x => `<option value="${x}"${f.shift === x ? " selected" : ""}>${x} ${t("smena")}</option>`).join("")}</select>
       </div>
     </div>
-    <div class="tabs"><button class="${f.tab !== "rating" ? "on" : ""}" onclick="A.repTab('summary')">📋 ${t("Umumiy hisobot")}</button><button class="${f.tab === "rating" ? "on" : ""}" onclick="A.repTab('rating')">🏆 ${t("Xodimlar reytingi")}</button></div>`;
+    <div class="tabs"><button class="${f.tab !== "rating" ? "on" : ""}" onclick="A.repTab('summary')">📋 ${t("Umumiy hisobot")}</button><button class="${f.tab === "rating" ? "on" : ""}" onclick="A.repTab('rating')">🏆 ${t("Xodimlar reytingi")}</button><button class="${f.tab === "trend" ? "on" : ""}" onclick="A.repTab('trend')">📈 ${t("Dinamika")}</button></div>`;
   if (!f.data) return head + `<div class="spinner"></div>`;
   if (f.data.error) return head + `<div class="card empty">${esc(f.data.error)}</div>`;
-  return head + (f.tab === "rating" ? renderRating() : renderSummary());
+  return head + (f.tab === "rating" ? renderRating() : f.tab === "trend" ? renderTrend() : renderSummary());
 }
 
 function renderSummary() {
@@ -221,4 +221,58 @@ async function exportReport() {
   X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(daily), t("Kunlik"));
   X.writeFile(wb, `hisobot_${f.from}_${f.to}.xlsx`);
   toast("📊 " + t("Excel fayl yuklab olindi"));
+}
+
+// =====================================================================
+//  DINAMIKA (tahlil grafiklari): bo'limlar bo'yicha absentizm, sabablar
+// =====================================================================
+const TREND_COLORS = ["#2563eb", "#16a34a", "#d97706", "#9333ea", "#dc2626", "#0891b2", "#be185d", "#65a30d"];
+async function loadTrend(bucket) {
+  const tr = S.rep.trendBucket = bucket || S.rep.trendBucket || "week";
+  S.rep.trend = null; rerenderView();
+  const to = today(), from = tr === "week" ? addDays(to, -7 * 12 + 1) : addDays(to, -31 * 6);
+  try { S.rep.trend = { bucket: tr, rows: (await q(sb.rpc("trend_report", { p_from: from, p_to: to, p_bucket: tr }))) || [] }; }
+  catch (e) { S.rep.trend = { bucket: tr, rows: [], error: /trend_report/.test(e.message || "") ? t("Avval 19_almashtirish_qoldiq_oylik_xavfsizlik.sql ni ishga tushiring") : errMsg(e) }; }
+  if (S.view === "reports") rerenderView();
+}
+function absPctNum(unpl, pres) { const d = unpl + pres; return d > 0 ? Math.round(1000 * unpl / d) / 10 : null; }
+function trendChart(buckets, series) {
+  const W = 640, H = 250, L = 38, R = 10, T = 12, B = 30, iw = W - L - R, ih = H - T - B;
+  const vals = series.flatMap(s => s.pts).filter(v => v !== null);
+  const max = Math.max(5, Math.ceil(Math.max(0, ...vals) / 5) * 5);
+  const x = i => L + (buckets.length === 1 ? iw / 2 : iw * i / (buckets.length - 1)), y = v => T + ih - ih * v / max;
+  let g = "";
+  for (let k = 0; k <= 4; k++) { const v = max * k / 4; g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${Math.round(v * 10) / 10}%</text>`; }
+  const step = Math.ceil(buckets.length / 8);
+  buckets.forEach((b, i) => { if (i % step === 0 || i === buckets.length - 1) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${b}</text>`; });
+  series.forEach((s, si) => {
+    const c = TREND_COLORS[si % TREND_COLORS.length]; let seg = [];
+    const flush = () => { if (seg.length > 1) g += `<polyline fill="none" stroke="${c}" stroke-width="2.2" stroke-linejoin="round" points="${seg.join(" ")}"/>`; seg = []; };
+    s.pts.forEach((v, i) => { if (v === null) { flush(); return; } seg.push(`${x(i)},${y(v)}`); });
+    flush();
+    s.pts.forEach((v, i) => { if (v !== null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="3.2" fill="${c}"><title>${esc(s.name)} · ${buckets[i]} · ${v}%</title></circle>`; });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;color:var(--ink)" role="img" aria-label="${t("Absentizm dinamikasi")}">${g}</svg>`;
+}
+function renderTrend() {
+  const tr = S.rep.trend;
+  const bt = `<div class="seg" style="margin-bottom:12px"><button class="${S.rep.trendBucket !== "month" ? "on" : ""}" onclick="A.loadTrend('week')">${t("Haftalik (12 hafta)")}</button><button class="${S.rep.trendBucket === "month" ? "on" : ""}" onclick="A.loadTrend('month')">${t("Oylik (6 oy)")}</button></div>`;
+  if (!tr) return bt + `<div class="spinner"></div>`;
+  if (tr.error) return bt + `<div class="card empty">${esc(tr.error)}</div>`;
+  if (!tr.rows.length) return bt + `<div class="card empty">${t("Ma'lumot yo'q")}</div>`;
+  const bk = [...new Set(tr.rows.map(r => r.bucket))].sort();
+  const lbl = b => { const d = disp(b); return tr.bucket === "month" ? d.slice(3) : d.slice(0, 5); };
+  const deps = [...new Map(tr.rows.map(r => [r.dep, r.dep_sort])).entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map(x => x[0]);
+  const series = deps.map(d => ({ name: d, pts: bk.map(b => { const r = tr.rows.find(x => x.bucket === b && x.dep === d); return r ? absPctNum(r.unplanned, r.present) : null; }) }));
+  const tot = bk.map(b => { const l = tr.rows.filter(x => x.bucket === b); return { b, pres: l.reduce((a, x) => a + x.present, 0), unpl: l.reduce((a, x) => a + x.unplanned, 0), late: l.reduce((a, x) => a + x.late, 0), abs: l.reduce((a, x) => a + x.absent, 0), mark: l.reduce((a, x) => a + x.marked, 0) }; });
+  const legend = series.map((s, i) => `<span class="chip" style="border:1px solid ${TREND_COLORS[i % TREND_COLORS.length]};color:inherit"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${TREND_COLORS[i % TREND_COLORS.length]};margin-right:5px"></span>${esc(s.name)}</span>`).join(" ");
+  // sabablar: tanlangan davr (Umumiy hisobot bilan bir xil)
+  const codes = {}; repRows().forEach(r => Object.entries(r.codes || {}).forEach(([c, n]) => { if (c !== "K" && c !== "VAQT") codes[c] = (codes[c] || 0) + n; }));
+  const top = Object.entries(codes).sort((a, b) => b[1] - a[1]).slice(0, 8), mx = top.length ? top[0][1] : 1;
+  const reasonBars = top.length ? top.map(([c, n]) => `<div class="row" style="gap:8px;margin:5px 0"><span class="code" style="background:${rColor(c)}">${esc(c)}</span><span class="small" style="width:150px;white-space:normal">${esc(rName(c))}</span><div style="flex:1;background:var(--line-soft);border-radius:4px;height:14px"><div style="width:${Math.max(3, 100 * n / mx)}%;height:100%;background:${rColor(c)};border-radius:4px"></div></div><b class="small" style="width:36px;text-align:right">${n}</b></div>`).join("") : `<div class="muted small">${t("Ma'lumot yo'q")}</div>`;
+  return bt + `<div class="card"><h2 style="margin-bottom:4px">📉 ${t("Absentizm dinamikasi (bo'limlar bo'yicha)")}</h2>
+      <div class="muted small" style="margin-bottom:8px">${t("Rejasiz yo'qliklar ulushi, %. Past bo'lgani yaxshi.")}</div>${trendChart(bk.map(lbl), series)}<div style="margin-top:8px">${legend}</div></div>
+    <div class="card"><h2 style="margin-bottom:8px">🗓️ ${t("Umumiy ko'rsatkichlar")}</h2><div class="table-wrap" style="box-shadow:none"><table><thead><tr><th>${tr.bucket === "month" ? t("Oy") : t("Hafta boshi")}</th><th class="num">${t("Keldi")} %</th><th class="num">${t("Kelmadi")}</th><th class="num">${t("Kechikdi")}</th><th class="num">${t("Absentizm")}</th></tr></thead><tbody>
+      ${tot.slice().reverse().map(x => `<tr><td>${lbl(x.b)}</td><td class="num">${x.mark ? Math.round(1000 * x.pres / x.mark) / 10 : "—"}</td><td class="num">${x.abs}</td><td class="num">${x.late}</td><td class="num"><b>${absPctNum(x.unpl, x.pres) ?? "—"}${absPctNum(x.unpl, x.pres) === null ? "" : "%"}</b></td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card"><h2 style="margin-bottom:4px">📝 ${t("Eng ko'p sabablar")}</h2><div class="muted small" style="margin-bottom:8px">${disp(S.rep.from)} — ${disp(S.rep.to)}</div>${reasonBars}</div>`;
 }

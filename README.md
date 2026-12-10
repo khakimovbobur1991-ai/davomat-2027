@@ -47,6 +47,7 @@ Fayllarni tartib bilan ishga tushiring:
 16. `supabase/16_vazifalar_telegram.sql`: bo'lim va bo'linma boshliqlari vazifa buyuradi (matn, muddat, ijrochilar), Telegram: «Ilovani ochish» tugmasi, xabar turlarini yoqish/o'chirish, vazifa eslatmalari.
 17. `supabase/17_xavfsizlik_zaxira_sorovlar.sql`: parolni o'zgartirish (majburiy), «Xodim» roli va «Mening tabelim», ta'til/smena almashtirish so'rovlari, vazifaga izoh va fayl, haftalik avtomatik zaxira.
 18. `supabase/18_xabarlar_korinishi.sql`: Telegram hisobot va eslatma xabarlari ixcham, rangli belgilar bilan tartibli ko'rinishda.
+19. `supabase/19_almashtirish_qoldiq_oylik_xavfsizlik.sql`: tasdiqlangan smena almashtirish grafikka qo'llanadi, yillik ta'til qoldig'i, oylik hisobotning Telegram xulosasi, absentizm dinamikasi (tahlil), kirish xavfsizligi (noto'g'ri urinishlar, oxirgi kirish) va tashqi zaxira holati. Tashqi zaxira sozlash tartibi: `ZAXIRA.md`.
 
 Admin ilovaga kirganda bajarilmagan SQL fayl bo'lsa, ekranning yuqorisida ogohlantirish chiqadi.
 
@@ -111,3 +112,6 @@ tests/                                                — avtomatik testlar
 .github/workflows/tekshiruv.yml                       — GitHub Actions
 supabase/functions/admin-users/index.ts               — foydalanuvchilarni boshqarish
 ```
+
+## Telefonga o'rnatish
+Ilova PWA: Android'da Chrome → «📲 Telefonga o'rnatish» tugmasi (kirish sahifasi va menyu), iPhone'da Safari → Ulashish → «Bosh ekranga qo'shish» (tugma ko'rsatma ochadi). Ikonkalar: icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png.

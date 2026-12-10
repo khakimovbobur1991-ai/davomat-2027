@@ -42,6 +42,7 @@ async function loadSettings() {
     try { S.settings._log = await q(sb.rpc("telegram_status", { p_limit: 25 })); } catch (e) { S.settings._log = null; }
   } catch (e) { toast(errMsg(e)); }
   rerenderView();
+  if (S.stTab === "zaxira") loadBackups();
 }
 function renderSettings() {
   const st = S.settings;
@@ -61,6 +62,8 @@ function renderSettings() {
     </div>
     <div class="muted small" style="margin:-4px 0 12px">${t("Erta ketganda ishlanmagan soat shu vaqtdan hisoblanadi.")}</div>
     <div class="field"><label>${t("To'liq ish kuni (soat, tabel uchun)")}</label><input class="input" type="number" min="1" max="24" step="0.5" id="st-work-hours" value="${esc(st.work_hours || 11)}"></div>
+    <div class="field"><label>${t("Yillik ta'til kunlari (bir xodimga)")}</label><input class="input" type="number" min="0" max="365" id="st-leave-days" value="${esc(st.annual_leave_days || 21)}">
+      <div class="muted small" style="margin-top:4px">${t("Qaysi sabab kodlari ta'til hisobiga kirishini «Sabablar» bo'limida belgilang. Alohida xodim uchun xodim kartochkasida o'zgartirish mumkin.")}</div></div>
     <button class="btn primary" onclick="A.saveSettings()">${t("Saqlash")}</button>
   </div>
   <div class="card"${sh("telegram")}><h2 style="margin-bottom:6px">✈️ Telegram</h2>
@@ -83,7 +86,7 @@ function renderSettings() {
       <div class="field"><label>${t("Vazifalar eslatmasi (har kuni)")}</label><input class="input" type="time" id="st-remind-task" value="${esc(st.task_remind_time || "")}"></div>
     </div>
     <div class="muted small" style="margin:-4px 0 12px">${t("Vaqtni bo'sh qoldirsangiz, o'sha xabar yuborilmaydi.")}</div>
-    <div class="row"><button class="btn primary" onclick="A.saveTelegram()">${t("Saqlash")}</button><button class="btn" onclick="A.testReport()">📨 ${t("Hozir hisobot yuborish")}</button><button class="btn" onclick="A.testShiftReport()">🔄 ${t("Smena hisobotini yuborish")}</button></div>
+    <div class="row"><button class="btn primary" onclick="A.saveTelegram()">${t("Saqlash")}</button><button class="btn" onclick="A.testReport()">📨 ${t("Hozir hisobot yuborish")}</button><button class="btn" onclick="A.testShiftReport()">🔄 ${t("Smena hisobotini yuborish")}</button><button class="btn" onclick="A.testMonthly()">📅 ${t("O'tgan oy hisobotini sinash")}</button></div>
   </div>
   </div>
   <div${sh("telegram")}>${tgLogCard(st)}</div>
@@ -92,19 +95,24 @@ function renderSettings() {
       ${st.last_backup_at ? `<br>${t("Oxirgi zaxira nusxa")}: <b>${new Date(st.last_backup_at).toLocaleString(S.lang === "ru" ? "ru-RU" : "uz-UZ", { timeZone: C.TIMEZONE })}</b>` : ""}</div>
     <button class="btn primary" onclick="A.backupNow()">💾 ${t("Zaxira nusxa olish")}</button>
   </div>
+  <div class="card"${sh("zaxira")}><h2 style="margin-bottom:6px">☁️ ${t("Tashqi zaxira (GitHub → Telegram)")}</h2>
+    <div id="ext-bk">${extBackupHtml()}</div>
+    <div class="muted small" style="margin-top:8px">${t("Har yakshanba GitHub o'zi zaxirani olib, alohida Telegram botingiz orqali yopiq chatga fayl qilib yuboradi. Baza yo'qolsa ham ma'lumot saqlanadi. Sozlash tartibi loyihadagi ZAXIRA.md faylida.")}</div>
+  </div>
   <div class="card"${sh("zaxira")}><h2 style="margin-bottom:6px">🗄️ ${t("Avtomatik zaxira (bazada)")}</h2>
     <div class="muted small" style="margin-bottom:10px">${t("Har yakshanba tunda baza o'zi nusxa oladi, oxirgi 6 tasi saqlanadi. Bu nusxa shu bazaning ichida turadi: tasodifan o'chirib yuborilgan ma'lumotni qaytarishga yordam beradi, lekin baza butunlay yo'qolsa saqlamaydi. Shuning uchun faylni ham vaqti-vaqti bilan yuklab oling.")}</div>
     <div id="bk-list">${S.backups === undefined ? `<div class="spinner"></div>` : backupListHtml()}</div>
     <button class="btn" style="margin-top:10px" onclick="A.backupServer()">+ ${t("Hozir nusxa olish")}</button>
   </div>
   <div class="card"${sh("sabab")}><h2 style="margin-bottom:12px">🏷️ ${t("Sabab kodlari")}</h2>
-    <div class="table-wrap"><table><thead><tr><th>${t("Kod")}</th><th>${t("Nomi (uz)")}</th><th>${t("Nomi (ru)")}</th><th>${t("Rang")}</th><th>${t("Kelmaganlik")}</th><th title="${t("Absentizmga kiradi (rejasiz yo'qlik)")}">${t("Rejasiz")}</th><th>${t("Faol")}</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>${t("Kod")}</th><th>${t("Nomi (uz)")}</th><th>${t("Nomi (ru)")}</th><th>${t("Rang")}</th><th>${t("Kelmaganlik")}</th><th title="${t("Absentizmga kiradi (rejasiz yo'qlik)")}">${t("Rejasiz")}</th><th title="${t("Yillik ta'til qoldig'iga kiradi")}">${t("Ta'til")}</th><th>${t("Faol")}</th></tr></thead><tbody>
     ${S.reasons.map(r => `<tr><td><span class="code" style="background:${esc(r.color)}">${esc(r.code)}</span></td>
       <td><input class="input" value="${esc(r.name_uz)}" onchange="A.updReason(${jsq(r.code)},'name_uz',this.value)"></td>
       <td><input class="input" value="${esc(r.name_ru)}" onchange="A.updReason(${jsq(r.code)},'name_ru',this.value)"></td>
       <td><input type="color" value="${esc(r.color)}" onchange="A.updReason(${jsq(r.code)},'color',this.value)"></td>
       <td>${r.code === "K" || r.code === "VAQT" ? "—" : `<input type="checkbox"${r.is_absence ? " checked" : ""} onchange="A.updReason(${jsq(r.code)},'is_absence',this.checked)">`}</td>
       <td>${r.code === "K" || r.code === "VAQT" ? "—" : `<input type="checkbox"${r.is_unplanned ? " checked" : ""} onchange="A.updReason(${jsq(r.code)},'is_unplanned',this.checked)">`}</td>
+      <td>${r.code === "K" || r.code === "VAQT" ? "—" : `<input type="checkbox"${r.is_annual ? " checked" : ""} onchange="A.updReason(${jsq(r.code)},'is_annual',this.checked)">`}</td>
       <td>${r.code === "K" ? "—" : `<input type="checkbox"${r.active ? " checked" : ""} onchange="A.updReason(${jsq(r.code)},'active',this.checked)">`}</td></tr>`).join("")}
     </tbody></table></div>
     <button class="btn" style="margin-top:10px" onclick="A.newReason()">+ ${t("Yangi kod")}</button>
@@ -159,6 +167,9 @@ async function saveSettings() {
     const wh = Number(document.getElementById("st-work-hours").value);
     if (!(wh > 0 && wh <= 24)) { toast(t("Ish kuni 1 dan 24 soatgacha bo'lsin")); return; }
     await setSetting("work_hours", String(wh));
+    const ld = Number(document.getElementById("st-leave-days").value);
+    if (!(ld >= 0 && ld <= 365)) { toast(t("Ta'til kunlari 0 dan 365 gacha bo'lsin")); return; }
+    await setSetting("annual_leave_days", String(ld));
     await setSetting("day_end_time", document.getElementById("st-day-end").value || "20:00"); await setSetting("night_end_time", document.getElementById("st-night-end").value || "08:00");
     S.shiftEnds = null; toast("✅ " + t("Saqlandi"));
   }
@@ -275,6 +286,7 @@ function stTab(k) { S.stTab = k; rerenderView(); if (k === "zaxira") loadBackups
 async function loadBackups() {
   try { S.backups = (await q(sb.rpc("list_backups"))) || []; } catch (e) { S.backups = null; }
   const el = document.getElementById("bk-list"); if (el) el.innerHTML = backupListHtml();
+  const ex = document.getElementById("ext-bk"); if (ex) ex.innerHTML = extBackupHtml();
 }
 function backupListHtml() {
   if (S.backups === null) return `<div class="muted small">${t("Avval 17_xavfsizlik_zaxira_sorovlar.sql ni ishga tushiring")}</div>`;
@@ -290,4 +302,15 @@ async function backupDownload(id) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
     a.download = "davomat-zaxira-" + id + ".json"; document.body.appendChild(a); a.click(); a.remove();
   } catch (e) { toast(errMsg(e)); }
+}
+
+function extBackupHtml() {
+  const L = (S.backups || []).filter(b => b.kind === "github");
+  if (S.backups === undefined) return `<div class="spinner"></div>`;
+  if (!L.length) return `<div class="banner warn">${t("Hali tashqi zaxira kelmagan. ZAXIRA.md bo'yicha sozlang.")}</div>`;
+  const d = Math.floor((Date.now() - new Date(L[0].created_at).getTime()) / 864e5);
+  return `<div class="${d > 10 ? "banner warn" : "banner info"}">${t("Oxirgi tashqi zaxira")}: <b>${stamp(L[0].created_at)}</b> (${d} ${t("kun oldin")})</div>`;
+}
+async function testMonthly() {
+  try { await q(sb.rpc("tg_test_monthly")); toast("✅ " + t("O'tgan oy hisoboti Telegram'ga yuborildi"), 4000); } catch (e) { toast(errMsg(e), 4500); }
 }

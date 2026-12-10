@@ -48,7 +48,7 @@ insert into profile_sections(profile_id, section_id) values
 select vault.create_secret('123:TEST', 'telegram_bot_token');
 
 -- ---------- migratsiyalar jurnali
-select t_ok(array_length(applied_migrations(), 1) = 17, 'migratsiyalar jurnali: 17 ta fayl qayd etilgan');
+select t_ok(array_length(applied_migrations(), 1) = 18, 'migratsiyalar jurnali: 18 ta fayl qayd etilgan');
 
 -- ---------- usta1
 set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
@@ -369,3 +369,94 @@ select set_config('request.jwt.claim.sub', '', false);
 select t_ok(weekly_backup() is not null, 'haftalik zaxira ishladi');
 select t_ok((select count(*) from net.calls where body->>'text' like '%Haftalik zaxira nusxa tayyor%' and body->>'chat_id' = '222') = 1, 'adminga zaxira xabari ketdi');
 select t_ok((select count(*) from cron.job where jobname = 'davomat_backup') = 1, 'haftalik zaxira jadvalga qo''shildi');
+
+-- ---------- 19: smena almashtirish, ta'til qoldig'i, oylik hisobot, tahlil, kirish xavfsizligi
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+create or replace function public.t_req(d date) returns bigint language sql security definer set search_path = public as $$ select id from requests where kind = 'almashtirish' and date_from = d order by id desc limit 1 $$;
+grant execute on function public.t_req(date) to authenticated, anon;
+insert into employees(tabel, full_name, section_id, shift) values ('T9', 'Sobir', (select id from sections where name = 'UB-1'), 'B');
+insert into shift_calendar(grafik, date, shift, shift_time) values
+  ('3', current_date + 20, 'A', 'kunduzgi'), ('3', current_date + 20, 'B', 'dam'),
+  ('3', current_date + 21, 'A', 'kunduzgi'), ('3', current_date + 21, 'B', 'kunduzgi');
+select t_ok(emp_duty(public.t_emp('T1'), current_date + 20) = 'kunduzgi' and emp_duty(public.t_emp('T9'), current_date + 20) = 'dam', 'almashtirishdan oldin grafik bo''yicha');
+
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', false);
+select create_request('almashtirish', current_date + 20, null, null, public.t_emp('T9'), 'Sinov');
+select create_request('almashtirish', current_date + 21, null, null, public.t_emp('T9'), 'Bir xil vaqt');
+reset role;
+
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_fails($$select decide_request(public.t_req(current_date + 21), true)$$, 'ikkalasi bir xil vaqtda ishlasa almashtirib bo''lmaydi');
+select decide_request(public.t_req(current_date + 20), true, 'Mayli');
+select t_ok(emp_duty(public.t_emp('T1'), current_date + 20) = 'dam' and emp_duty(public.t_emp('T9'), current_date + 20) = 'kunduzgi', 'almashtirish grafikka qo''llandi');
+select t_ok((select count(*) from day_swaps(current_date + 20)) = 2, 'usta shu kundagi almashtirishlarni ko''radi');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Smena almashtirish%' and body->>'chat_id' = '666') >= 1, 'xodimga almashtirish xabari ketdi');
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+select t_ok((select count(*) from day_swaps(current_date + 20)) = 0, 'begona usta almashtirishni ko''rmaydi');
+select t_fails($$select revert_request(public.t_req(current_date + 20))$$, 'begona usta almashtirishni qaytara olmaydi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_fails($$select revert_request(public.t_req(current_date + 21))$$, 'tasdiqlanmagan so''rovni qaytarib bo''lmaydi');
+select revert_request(public.t_req(current_date + 20));
+select t_ok(emp_duty(public.t_emp('T1'), current_date + 20) = 'kunduzgi', 'almashtirish qaytarildi');
+reset role;
+select t_ok((select status from requests where id = public.t_req(current_date + 20)) = 'cancelled', 'so''rov holati: bekor qilindi');
+
+-- ta'til qoldig'i
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', false);
+select t_ok((select quota from leave_balances(array[public.t_emp('T1')])) = 21, 'ta''til kvotasi (standart 21)');
+select t_ok((select used from leave_balances(array[public.t_emp('T1')])) between 1 and 5 and (select remaining from leave_balances(array[public.t_emp('T1')])) = 21 - (select used from leave_balances(array[public.t_emp('T1')])), 'ishlatilgan va qoldiq kun');
+select t_ok((select count(*) from leave_balances(array[public.t_emp('T3')])) = 0, 'xodim boshqa xodim qoldig''ini ko''rmaydi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_ok((select count(*) from leave_balances(array[public.t_emp('T1'), public.t_emp('T2')])) = 2, 'usta o''z xodimlari qoldig''ini ko''radi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
+select t_ok((select count(*) from leave_balances(array[public.t_emp('T1')])) = 0, 'begona usta qoldiqni ko''rmaydi');
+reset role;
+
+-- oylik hisobot
+select set_config('request.jwt.claim.sub', '', false);
+select t_ok(_build_monthly_report(date '2027-03-10') like '%Oylik hisobot%' and _build_monthly_report(date '2027-03-10') like '%Mart 2027%', 'oylik hisobot tuziladi');
+select t_ok(_build_monthly_report(date '2030-01-01') is null, 'ma''lumot yo''q oy uchun hisobot bo''sh');
+select t_ok(send_monthly_report(date '2027-03-01') >= 1, 'oylik hisobot yuborildi');
+select t_ok((select count(*) from net.calls where body->>'text' like '%Oylik hisobot%' and body->>'chat_id' = '222') = 1, 'adminga oylik hisobot ketdi');
+select t_ok((select count(*) from cron.job where jobname = 'davomat_monthly') = 1, 'oylik hisobot jadvalga qo''shildi');
+
+-- dinamika
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select t_ok((select count(*) from trend_report(date '2027-03-01', date '2027-03-31', 'week')) >= 1, 'dinamika hisoboti');
+select t_fails($$select * from trend_report(date '2027-03-01', date '2027-03-31', 'kun')$$, 'noto''g''ri davr turi rad etiladi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', false);
+select t_fails($$select * from trend_report(date '2027-03-01', date '2027-03-31', 'week')$$, 'xodim tahlilni ko''ra olmaydi');
+reset role;
+
+-- kirish xavfsizligi
+select set_config('request.jwt.claim.sub', '', false);
+set role anon;
+select log_login_failure('usta1'); select log_login_failure('usta1'); select log_login_failure('usta1'); select log_login_failure('usta1');
+reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Xavfsizlik ogohlantirishi%') = 0, '4 ta urinishda ogohlantirish yo''q');
+set role anon; select log_login_failure('usta1'); select log_login_failure('usta1'); select log_login_failure('yoq-odam'); reset role;
+select t_ok((select count(*) from net.calls where body->>'text' like '%Xavfsizlik ogohlantirishi%' and body->>'chat_id' = '222') = 1, '5 ta urinishda adminga ogohlantirish, qayta-qayta emas');
+set role anon; select t_fails($$select * from login_attempts$$, 'jurnalni anonim o''qiy olmaydi'); reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select t_ok((select jsonb_array_length(security_overview() -> 'failed')) >= 1, 'admin muvaffaqiyatsiz urinishlarni ko''radi');
+reset role;
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+select t_fails($$select security_overview()$$, 'oddiy foydalanuvchi xavfsizlik ko''rinishini ocha olmaydi');
+select touch_login();
+select t_ok((select last_login_at is not null from profiles where id = auth.uid()), 'oxirgi kirish vaqti yozildi');
+reset role;
+select t_ok((select count(*) from login_attempts where username = 'usta1') = 0, 'muvaffaqiyatli kirishdan keyin urinishlar tozalandi');
+
+-- tashqi zaxira holati va yangi jadvallar zaxirada
+set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select t_ok((backup_status() ->> 'last_external') is null, 'tashqi zaxira hali yo''q');
+select make_backup('github');
+select t_ok((backup_status() ->> 'last_external') is not null, 'tashqi zaxira qayd etildi');
+select t_ok(get_backup((select max(id) from list_backups())) -> 'tables' ? 'shift_swaps', 'zaxirada almashtirishlar jadvali bor');
+reset role;

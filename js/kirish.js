@@ -23,6 +23,7 @@ function renderLogin() {
       </form>
       <div style="text-align:center;margin-top:12px"><a href="javascript:void(0)" class="small" onclick="A.forgotPass()">${t("Parolni unutdingizmi?")}</a></div>
     </div>
+    ${isMobile() ? installSlot() : ""}
     <div>${langSwitch()}</div>
   </div></div></div>`;
 }
@@ -42,6 +43,7 @@ async function login() {
   const { error } = await sb.auth.signInWithPassword({ email, password: p });
   btn.disabled = false;
   if (error) {
+    if (/Invalid login/i.test(error.message)) sb.rpc("log_login_failure", { p_username: u.split("@")[0] }).then(() => { }, () => { });   // kuzatuv uchun (xavfsizlik ogohlantirishi)
     document.getElementById("lg-err").textContent = /Invalid login/i.test(error.message) ? t("Login yoki parol noto'g'ri") : errMsg(error);
   }
 }
@@ -52,6 +54,7 @@ async function afterLogin() {
     const uid = S.session.user.id;
     S.profile = await q(sb.from("profiles").select("*").eq("id", uid).single());
     if (!S.profile.active) { toast(t("Hisobingiz o'chirilgan")); await sb.auth.signOut(); return; }
+    sb.rpc("touch_login").then(() => { }, () => { });
     await loadBase();
     const saved = lsGet("dv_view");
     S.view = navItems().some(n => n[0] === saved) ? saved : defaultView();
@@ -67,8 +70,8 @@ async function afterLogin() {
   }
 }
 // ---------- Admin uchun tizim holati: SQL fayllar, zaxira nusxa, parol so'rovlari
-const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18"];
-const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql", "14": "14_davr_hisobot_reyting.sql", "15": "15_yordamga_chiqish.sql", "16": "16_vazifalar_telegram.sql", "17": "17_xavfsizlik_zaxira_sorovlar.sql", "18": "18_xabarlar_korinishi.sql" };
+const REQUIRED_SQL = ["01", "02", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"];
+const SQL_FILES = { "01": "01_schema.sql", "02": "02_telegram.sql", "04": "04_smena_uchastkalar.sql", "05": "05_keyingi_oy_grafigi.sql", "06": "06_muhandis.sql", "07": "07_rollar.sql", "08": "08_tabelchi_kuzatuvchi.sql", "09": "09_taqdirlash_uniforma.sql", "10": "10_telegram_bildirishnomalar.sql", "11": "11_erta_ketish.sql", "12": "12_tizim_yangilanishi.sql", "13": "13_soat_absentizm_grafik.sql", "14": "14_davr_hisobot_reyting.sql", "15": "15_yordamga_chiqish.sql", "16": "16_vazifalar_telegram.sql", "17": "17_xavfsizlik_zaxira_sorovlar.sql", "18": "18_xabarlar_korinishi.sql", "19": "19_almashtirish_qoldiq_oylik_xavfsizlik.sql" };
 const BACKUP_DAYS = 30;
 async function adminHealth() {
   if (!isAdmin()) { S.health = null; return; }
@@ -77,6 +80,10 @@ async function adminHealth() {
   catch (e) { h.missing = ["12"]; h.noJournal = true; }
   try { const r = await q(sb.from("settings").select("value").eq("key", "last_backup_at").maybeSingle()); h.backupAt = r && r.value ? r.value : null; } catch (e) { }
   try { h.pwReq = await q(sb.from("password_requests").select("*").is("handled_at", null).order("created_at", { ascending: false })); } catch (e) { h.pwReq = []; }
+  if (!h.missing.includes("19")) {
+    try { h.bk = await q(sb.rpc("backup_status")); } catch (e) { }
+    try { h.sec = await q(sb.rpc("security_overview")); } catch (e) { }
+  }
   S.health = h; render();
   // Telegram xabaridagi «Ilovani ochish» tugmasi uchun ilova manzili (bir marta, o'zi yoziladi)
   try {
@@ -94,6 +101,12 @@ function adminBanners() {
   const days = h.backupAt ? Math.floor((Date.now() - new Date(h.backupAt).getTime()) / 864e5) : null;
   if (days === null || days >= BACKUP_DAYS) out += `<div class="banner warn">💾 ${days === null ? t("Hali zaxira nusxa olinmagan.") : `${t("Oxirgi zaxira nusxa")} ${days} ${t("kun oldin olingan.")}`}
     <button class="btn sm" onclick="A.backupNow()">${t("Zaxira nusxa olish")}</button></div>`;
+  if (h.bk && h.bk.last_external !== undefined) {
+    const ed = h.bk.last_external ? Math.floor((Date.now() - new Date(h.bk.last_external).getTime()) / 864e5) : null;
+    if (ed === null || ed > 10) out += `<div class="banner warn">☁️ ${ed === null ? t("Tashqi zaxira (GitHub → Telegram) hali sozlanmagan.") : `${t("Tashqi zaxira")} ${ed} ${t("kundan beri kelmagan.")}`}
+      <button class="btn sm" onclick="A.go('settings');A.stTab('zaxira')">${t("Sozlash")}</button></div>`;
+  }
+  if (h.sec && h.sec.failed && h.sec.failed.length) out += `<div class="banner warn">🔐 ${h.sec.failed.length} ${t("ta hisobga ko'p noto'g'ri parol urinilgan")} <button class="btn sm" onclick="A.go('users')">${t("Ko'rish")}</button></div>`;
   if (h.pwReq.length) out += `<div class="banner info">🔑 ${h.pwReq.length} ${t("ta parolni tiklash so'rovi")} <button class="btn sm" onclick="A.go('users')">${t("Ko'rish")}</button></div>`;
   return out;
 }

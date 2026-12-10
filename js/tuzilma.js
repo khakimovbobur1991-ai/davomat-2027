@@ -72,11 +72,11 @@ function renderUsers() {
   const roleChip = (r, sh) => `<span class="chip ${ROLE_CHIP[r] || "brand"}">${t(ROLE_LABEL[r] || r)}${SHIFT_ROLES.includes(r) && sh ? " · " + esc(sh) : ""}</span>`;
   return `<div class="page-head"><div><h1>${t("Foydalanuvchilar")}</h1><div class="sub">${t("Har bir rol nimani ko'radi va o'zgartiradi — quyida.")}</div></div>
     <button class="btn primary" onclick="A.newUser()">+ ${t("Foydalanuvchi")}</button></div>
-  ${pwRequestsCard()}
+  ${pwRequestsCard()}${securityCard()}
   <div class="card small muted" style="line-height:1.6">${ROLES.map(r => `<div><b>${t(ROLE_LABEL[r])}</b> — ${t(ROLE_HELP[r])}</div>`).join("")}</div>
-  <div class="table-wrap"><table><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("Uchastkalari")}</th><th>${t("Telefon")}</th><th></th></tr></thead><tbody>
+  <div class="table-wrap"><table><thead><tr><th>${t("F.I.Sh.")}</th><th>${t("Login")}</th><th>${t("Rol")}</th><th>${t("Uchastkalari")}</th><th>${t("Telefon")}</th><th>${t("Oxirgi kirish")}</th><th></th></tr></thead><tbody>
   ${S.profiles.map(p => `<tr class="click" onclick="A.editUser('${p.id}')"><td><b>${esc(p.full_name || "—")}</b>${p.tg_chat_id ? ` <span class="tg-dot" title="${t("Telegram ulangan")}">${icon("tg")}</span>` : ""}${p.active ? "" : ` <span class="chip grey">${t("bloklangan")}</span>`}</td><td class="muted">${esc(p.username)}</td>
-    <td>${roleChip(p.role, p.shift)}</td><td class="small" style="white-space:normal;max-width:440px">${userScope(p)}</td><td>${esc(p.phone || "")}</td><td>✏️</td></tr>`).join("")}
+    <td>${roleChip(p.role, p.shift)}</td><td class="small" style="white-space:normal;max-width:440px">${userScope(p)}</td><td>${esc(p.phone || "")}</td><td class="small muted">${p.last_login_at ? stamp(p.last_login_at) : "—"}</td><td>✏️</td></tr>`).join("")}
   </tbody></table></div>`;
 }
 function pwRequestsCard() {
@@ -236,4 +236,17 @@ async function deleteUser(id) {
   if (!(await ask(t("Foydalanuvchi butunlay o'chiriladi. Davomat yozuvlari saqlanib qoladi. Davom etasizmi?")))) return;
   try { await callAdmin({ action: "delete", user_id: id }); await loadBase(); closeModal(); rerenderView(); toast(t("O'chirildi")); }
   catch (e) { toast(errMsg(e), 5000); }
+}
+
+function securityCard() {
+  const s = S.health && S.health.sec; if (!s) return "";
+  const failed = s.failed || [], inactive = s.inactive || [];
+  if (!failed.length && !inactive.length) return "";
+  return `<div class="card"><h2 style="margin-bottom:10px">🔐 ${t("Xavfsizlik")}</h2>
+    ${failed.length ? `<div class="small" style="margin-bottom:6px"><b>${t("Oxirgi 7 kunda ko'p noto'g'ri parol kiritilgan hisoblar")}</b></div>
+      ${failed.map(x => `<div class="row" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line-soft)"><span><b>${esc(x.username)}</b> <span class="muted small">${stamp(x.last_at)}</span></span><span class="chip bad">${x.cnt} ${t("marta")}</span></div>`).join("")}
+      <div class="muted small" style="margin:6px 0 10px">${t("Bu hisob egasi bo'lmasa, uning parolini yangilang.")}</div>` : ""}
+    ${inactive.length ? `<div class="small" style="margin-bottom:6px"><b>${t("45 kundan beri kirmagan yoki hech kirmagan faol hisoblar")}</b></div>
+      <div class="small muted">${inactive.map(x => esc(x.full_name || x.username)).join(", ")}</div>` : ""}
+  </div>`;
 }

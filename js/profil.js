@@ -46,7 +46,13 @@ function afterPwForced() { loadView(); }
 // =====================================================================
 //  MENING TABELIM (xodim)
 // =====================================================================
-S.my = { month: today().slice(0, 7), emp: null, days: null, leaves: null, reqs: null, error: "" };
+S.my = { month: today().slice(0, 7), emp: null, days: null, leaves: null, reqs: null, bal: null, error: "" };
+function daysBetween(a, b) { return Math.round((new Date(b + "T00:00:00Z") - new Date(a + "T00:00:00Z")) / 864e5) + 1; }
+function balHtml(b) {
+  if (!b) return "";
+  const lowCls = b.remaining <= 3 ? "warn" : "ok";
+  return `<span class="chip ${lowCls}">🏖️ ${t("Ta'til qoldig'i")}: <b>${b.remaining}</b> / ${b.quota} ${t("kun")}</span>${b.pending ? ` <span class="muted small">(${b.pending} ${t("kun kutilmoqda")})</span>` : ""}`;
+}
 async function loadMy() {
   const M = S.my; M.days = null; M.error = ""; rerenderView();
   try {
@@ -55,6 +61,8 @@ async function loadMy() {
       q(sb.rpc("my_leaves")), q(sb.rpc("my_requests"))
     ]);
     M.emp = (emp || [])[0] || null; M.days = days || []; M.leaves = leaves || []; M.reqs = reqs || [];
+    M.bal = null;
+    if (M.emp) { try { M.bal = ((await q(sb.rpc("leave_balances", { p_employees: [M.emp.id] }))) || [])[0] || null; } catch (e) { } }
   } catch (e) { M.days = []; M.leaves = []; M.reqs = []; M.error = /my_employee|schema cache/i.test(String(e.message || e)) ? t("Avval 17_xavfsizlik_zaxira_sorovlar.sql ni ishga tushiring") : errMsg(e); }
   rerenderView();
 }
@@ -88,7 +96,7 @@ function renderMy() {
     : `<div class="muted small">${t("So'rov yuborilmagan")}</div>`;
   return head + `<div class="card">${mon}${kp}<div style="margin-top:12px">${dayList}</div>
     <div class="muted small" style="margin-top:8px">${t("Faqat tasdiqlangan kunlar ko'rinadi.")}</div></div>
-    <div class="grid g2"><div class="card"><h2 style="margin-bottom:8px">🏖️ ${t("Ta'tillarim")}</h2>${lv}</div><div class="card"><h2 style="margin-bottom:8px">📨 ${t("So'rovlarim")}</h2>${rq}</div></div>`;
+    <div class="grid g2"><div class="card"><h2 style="margin-bottom:8px">🏖️ ${t("Ta'tillarim")}</h2>${M.bal ? `<div style="margin-bottom:8px">${balHtml(M.bal)}</div>` : ""}${lv}</div><div class="card"><h2 style="margin-bottom:8px">📨 ${t("So'rovlarim")}</h2>${rq}</div></div>`;
 }
 async function reqForm() {
   let cands = [];
@@ -96,6 +104,7 @@ async function reqForm() {
   S.my.cands = cands;
   const reasons = S.reasons.filter(r => r.is_absence && !r.is_unplanned && r.active);
   openModal(modalHead(t("So'rov yuborish")) + `<form onsubmit="event.preventDefault();A.reqSend()">
+    ${S.my.bal ? `<div style="margin-bottom:12px">${balHtml(S.my.bal)}</div>` : ""}
     <div class="field"><label>${t("Turi")}</label><select class="input" id="rq-kind" onchange="A.reqKind()"><option value="tatil">🏖️ ${t("Ta'til / dam olish")}</option><option value="almashtirish">🔄 ${t("Smena almashtirish")}</option></select></div>
     <div class="grid g2" style="gap:0 12px">
       <div class="field"><label id="rq-l1">${t("Boshlanishi")}</label><input class="input" type="date" id="rq-from" min="${today()}" value="${addDays(today(), 1)}" required></div>
@@ -135,7 +144,12 @@ S.reqs = { list: null, all: false, error: "" };
 const REQ_DECIDERS = ["admin", "usta", "smena_ustasi"];
 async function loadRequests() {
   S.reqs.list = null; S.reqs.error = ""; rerenderView();
-  try { S.reqs.list = (await q(sb.rpc("pending_requests", { p_all: S.reqs.all }))) || []; }
+  try {
+    S.reqs.list = (await q(sb.rpc("pending_requests", { p_all: S.reqs.all }))) || [];
+    S.reqs.bal = {};
+    const ids = [...new Set(S.reqs.list.filter(r => r.kind === "tatil" && r.status === "pending").map(r => r.employee_id))];
+    if (ids.length) { try { (await q(sb.rpc("leave_balances", { p_employees: ids }))).forEach(b => S.reqs.bal[b.employee_id] = b); } catch (e) { } }
+  }
   catch (e) { S.reqs.list = []; S.reqs.error = /pending_requests|schema cache/i.test(String(e.message || e)) ? t("Avval 17_xavfsizlik_zaxira_sorovlar.sql ni ishga tushiring") : errMsg(e); }
   rerenderView(); loadTaskCounts();
 }
@@ -152,8 +166,20 @@ function renderRequests() {
     <div class="task-title">${esc(r.full_name)} <span class="muted small">${esc(r.tabel)} · ${esc(r.section_name || "")}</span></div>
     <div>📅 ${reqRange(r)}${r.with_name ? ` · 🔁 ${esc(r.with_name)}` : ""}</div>
     ${r.note ? `<div class="task-body">${esc(r.note)}</div>` : ""}
+    ${reqBalHtml(r)}
+    ${r.status === "approved" && r.kind === "almashtirish" && r.date_from >= today() ? `<button class="btn sm" style="margin-top:8px" onclick="A.reqRevert(${r.id})">↩️ ${t("Almashtirishni qaytarish")}</button>` : ""}
     ${r.status === "pending" ? `<div class="row" style="margin-top:12px"><button class="btn primary" onclick="A.reqDecideForm(${r.id},true)">✅ ${t("Tasdiqlash")}</button><button class="btn danger" onclick="A.reqDecideForm(${r.id},false)">❌ ${t("Rad etish")}</button></div>`
       : `<div class="small muted">👤 ${esc(r.decided_name || "")}${r.decision_note ? " — " + esc(r.decision_note) : ""}</div>`}</div>`).join("");
+}
+function reqBalHtml(r) {
+  const b = (S.reqs.bal || {})[r.employee_id];
+  if (!b || r.kind !== "tatil" || r.status !== "pending" || !(S.reasonMap[r.reason_code] || {}).is_annual) return "";
+  const need = daysBetween(r.date_from, r.date_to), over = need > b.remaining;
+  return `<div class="small" style="margin-top:6px">${balHtml(b)} · ${t("so'ralgan")}: ${need} ${t("kun")}${over ? ` <span class="chip bad">⚠️ ${t("qoldiqdan oshadi")}</span>` : ""}</div>`;
+}
+async function reqRevert(id) {
+  if (!(await ask(t("Almashtirish bekor qilinsinmi? Smena grafikka qaytadi.")))) return;
+  try { await q(sb.rpc("revert_request", { p_id: id })); toast("↩️ " + t("Qaytarildi")); loadRequests(); } catch (e) { toast(errMsg(e), 4500); }
 }
 function reqDecideForm(id, ok) {
   openModal(modalHead(ok ? t("So'rovni tasdiqlash") : t("So'rovni rad etish")) + `
@@ -177,6 +203,10 @@ function attentionHtml(D, withEmp, submitted) {
   const miss = withEmp.length - submitted;
   if (miss > 0 && S.dash.date === today()) items.push(["🏭", `${miss} ${t("ta uchastka davomatni hali topshirmagan")}`, null, "warn"]);
   if (D.st && D.st.length) items.push(["🚨", `${D.st.length} ${t("ta xodim ketma-ket sababsiz kelmagan")}`, null, "bad"]);
+  const sf = S.health && S.health.sec && S.health.sec.failed ? S.health.sec.failed.length : 0;
+  if (sf) items.push(["🔐", `${sf} ${t("ta hisobga ko'p noto'g'ri parol urinilgan")}`, "users", "bad"]);
+  const bk = S.health && S.health.bk;
+  if (bk && (!bk.last_external || Date.now() - new Date(bk.last_external).getTime() > 10 * 864e5)) items.push(["☁️", t("Tashqi zaxira ishlamayapti yoki sozlanmagan"), "settings", "warn"]);
   const pw = S.health && S.health.pwReq ? S.health.pwReq.length : 0;
   if (pw) items.push(["🔑", `${pw} ${t("ta parolni tiklash so'rovi")}`, "users", "warn"]);
   if (!items.length) return `<div class="card" style="display:flex;gap:10px;align-items:center"><span style="font-size:22px">✅</span><div><b>${t("Hammasi joyida")}</b><div class="muted small">${t("Diqqat talab qiladigan narsa yo'q")}</div></div></div>`;

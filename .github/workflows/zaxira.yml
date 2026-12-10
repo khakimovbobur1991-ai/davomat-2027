@@ -1,0 +1,53 @@
+# Har yakshanba bazaning to'liq nusxasini olib, alohida Telegram bot orqali yopiq chatga fayl qilib yuboradi.
+# Sozlash tartibi: ZAXIRA.md. Sirlar (secrets) faqat GitHub → Settings → Secrets and variables → Actions ichida saqlanadi.
+name: Zaxira (Telegram)
+
+on:
+  schedule:
+    - cron: "30 22 * * 6"        # shanba 22:30 UTC = yakshanba 03:30 Toshkent
+  workflow_dispatch:             # qo'lda sinash: Actions → Zaxira (Telegram) → Run workflow
+
+jobs:
+  zaxira:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Nusxa olish va Telegramga yuborish
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          BACKUP_EMAIL: ${{ secrets.BACKUP_EMAIL }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          TG_BOT_TOKEN: ${{ secrets.BACKUP_TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.BACKUP_TG_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          notify() { curl -s "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT_ID}" --data-urlencode "text=$1" > /dev/null || true; }
+          trap 'notify "⚠️ Davomat zaxirasi olinmadi. GitHub → Actions bo‘limidagi xatoni tekshiring."' ERR
+
+          TOKEN=$(curl -sf "${SUPABASE_URL}/auth/v1/token?grant_type=password" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" -H "Content-Type: application/json" \
+            -d "$(jq -n --arg e "$BACKUP_EMAIL" --arg p "$BACKUP_PASSWORD" '{email:$e,password:$p}')" | jq -r .access_token)
+          [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ]
+          echo "::add-mask::$TOKEN"
+
+          ID=$(curl -sf "${SUPABASE_URL}/rest/v1/rpc/make_backup" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+            -d '{"p_kind":"github"}')
+          [[ "$ID" =~ ^[0-9]+$ ]]
+
+          curl -sf "${SUPABASE_URL}/rest/v1/rpc/get_backup" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"p_id\": ${ID}}" -o backup.json
+          [ -s backup.json ]
+
+          FILE="davomat-zaxira-$(date -u +%Y-%m-%d).json.gz"
+          gzip -9 -c backup.json > "$FILE"
+          SIZE=$(stat -c%s "$FILE")
+          if [ "$SIZE" -gt 49000000 ]; then
+            notify "⚠️ Davomat zaxirasi Telegram uchun juda katta (${SIZE} bayt). Ilovadan qo‘lda yuklab oling."
+            exit 1
+          fi
+          curl -sf "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${TG_CHAT_ID}" -F "caption=💾 Davomat zaxirasi — $(date -u +%d.%m.%Y). Faylni xavfsiz joyda saqlang, boshqalarga yubormang." \
+            -F "document=@${FILE}" > /dev/null
+          echo "Zaxira yuborildi: ${FILE} (${SIZE} bayt)"
